@@ -66,7 +66,7 @@ function leave() {
 // No meio do duelo pede confirmação, porque sair conta como eliminação.
 function quit() {
   const mine = room?.players.find(p => p.id === me);
-  const alive = room?.phase === 'reveal' || (room?.phase === 'play' && snaps.at(-1)?.p.find(q => q.id === me)?.al);
+  const alive = room?.phase === 'reveal' || room?.phase === 'count' || (room?.phase === 'play' && snaps.at(-1)?.p.find(q => q.id === me)?.al);
   if (!mine?.inMatch || !alive) { leave(); return; }
   letGo(); soundPanel(false); $('#confirm').showModal();
 }

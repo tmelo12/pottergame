@@ -78,7 +78,7 @@ export class Game {
   remove(id) {
     const p = this.player(id);
     if (!p) return false;
-    if (p.inMatch && p.alive && ['reveal', 'play'].includes(this.phase)) {
+    if (p.inMatch && p.alive && ['reveal', 'count', 'play'].includes(this.phase)) {
       p.place = this.alive.length; p.alive = false; p.hp = 0; p.pet = null;
       this.emit('quit', { id: p.id, name: p.name, x: p.x, y: p.y });
     }
