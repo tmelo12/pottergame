@@ -233,10 +233,10 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 /* Modo espectador: a barra embaixo diz quem a câmera acompanha, com setas para trocar.
    As placas do alto e os magos no salão também respondem ao toque. */
 #spy{position:absolute;z-index:2;left:50%;bottom:calc(10px + var(--sb));translate:-50%;display:flex;align-items:center;gap:6px;padding:4px;background:#1d1236e0;border-radius:6px 6px 18px 18px;box-shadow:0 6px 18px #0f082099}
-#spy button{width:46px;height:46px;flex:none;border:0;border-radius:6px 6px 12px 12px;background:var(--slate);color:var(--moon);display:grid;place-items:center;cursor:pointer;touch-action:manipulation}
+#spy button{width:46px;height:46px;flex:none;border:0;border-radius:6px 6px 12px 12px;background:var(--slate);color:var(--moon);display:grid;place-items:center;cursor:pointer;touch-action:pan-x pan-y}
 #spy button:hover{background:#50568a}
 #spy svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
-#spy p{margin:0;padding:0 8px;min-width:10em;max-width:min(52vw,320px);text-align:center;line-height:1.15}
+#spy p{margin:0;padding:0 8px;min-width:10em;max-width:min(calc(52*var(--vw)),320px);text-align:center;line-height:1.15}
 #spy span{display:block;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #spy b{display:block;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.watching #toast{bottom:calc(74px + var(--sb))}

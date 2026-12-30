@@ -437,7 +437,7 @@ cv.addEventListener('pointerdown', e => {
   // Assistindo: tocar ou clicar num mago passa a acompanhá-lo.
   if (watching() && (e.pointerType === 'touch' || e.button === 0)) {
     e.preventDefault();
-    const id = nearest(seen, (e.clientX - rect.left - view.x) / view.s, (e.clientY - rect.top - view.y) / view.s, (touch ? 44 : 32) / view.s, me);
+    const q = tela.point(e.clientX, e.clientY), id = nearest(seen, (q.x - rect.left - view.x) / view.s, (q.y - rect.top - view.y) / view.s, (touch ? 44 : 32) / view.s, me);
     if (id) choose(id);
     return;
   }
