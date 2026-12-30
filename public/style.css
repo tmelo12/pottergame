@@ -119,16 +119,25 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 .codex li{display:grid;grid-template-columns:48px 1fr;gap:14px;align-items:center;font-size:17px;line-height:1.35}
 .codex canvas{width:48px}#codex canvas{background:var(--slate);border-radius:50%}#steps .codex p{margin:0}.codex b:first-child{margin-right:.25em}
 
-#reveal{position:fixed;inset:0;z-index:3;background:#1d1236f0;display:flex;align-items:center;justify-content:center;gap:6vw;padding:4vh 5vw}
-#dial{position:relative;width:min(62vh,42vw);aspect-ratio:1;border:5px solid var(--brass);border-radius:50%;flex:none}
+/* Sorteio: o ponteiro para, a bandeira da casa desenrola com o mago dela à frente, e o texto diz o que a casa faz. */
+#reveal{position:fixed;inset:0;z-index:3;background:#1d1236f0;display:grid;grid-template-columns:auto auto minmax(0,23em);align-items:center;justify-content:center;gap:clamp(24px,5vw,84px);padding:4vh calc(4vw + var(--sr)) 4vh calc(4vw + var(--sl))}
+#dial{position:relative;width:min(56vh,27vw);aspect-ratio:1;border:5px solid var(--brass);border-radius:50%;flex:none}
 #dial svg{position:absolute;width:17%;height:17%;translate:-50% -50%;transition:scale .4s,opacity .4s}
 #dial.done svg:not(.mine){opacity:.22}#dial.done .mine{scale:1.5}
 #needle{position:absolute;left:50%;bottom:50%;width:12px;margin-left:-6px;height:31%;background:var(--brass);clip-path:polygon(50% 0,100% 100%,0 100%);transform-origin:50% 100%}
-#verdict{width:min(25em,42vw);opacity:0;transition:opacity .5s}#dial.done+#verdict{opacity:1}
+#verdict{opacity:0;transition:opacity .5s}#dial.done~#verdict{opacity:1}
+.pennant{position:relative;width:min(40vh,19vw);aspect-ratio:100/152}.pennant svg{display:block;width:100%;height:auto;overflow:visible}
+.pennant canvas{position:absolute;left:40%;bottom:-11%;width:96%}
+#won:empty{display:none}#won{padding-right:min(9vh,4.5vw)}
+#won svg{clip-path:inset(-2% -6% 102% -6%);transition:clip-path .75s cubic-bezier(.2,.75,.25,1)}#won canvas{opacity:0;translate:0 9%;transition:opacity .3s .45s,translate .45s .45s cubic-bezier(.2,1.5,.5,1)}
+#dial.done~#won svg{clip-path:inset(-2% -6% -4% -6%)}#dial.done~#won canvas{opacity:1;translate:0 0}
 #verdict h2,#results h2{font:600 clamp(38px,5.4vw,76px)/.95 Titulo;margin:0 0 .3em}
 #verdict p{font-size:20px;margin:0 0 .8em}#verdict .team{display:flex;align-items:center;gap:8px;font-weight:700}#verdict .team svg{width:26px;height:26px;flex:none}
 
-#results{position:fixed;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);background:#1d1236f2;padding:24px 34px;border-radius:6px 6px 34px 34px;width:min(560px,92vw);max-height:92vh;overflow:auto}
+/* Vitória: a bandeira de quem venceu fica pendurada ao lado do placar; nos times, uma embaixo da outra. */
+#over{position:fixed;inset:0;z-index:3;display:grid;grid-template-columns:auto minmax(0,560px);align-items:center;justify-content:center;gap:clamp(34px,6vw,92px);padding:4vh calc(4vw + var(--sr)) 4vh calc(4vw + var(--sl));pointer-events:none}
+#results{grid-column:2;background:#1d1236f2;padding:24px 34px;border-radius:6px 6px 34px 34px;max-height:92vh;overflow:auto;pointer-events:auto}
+#champions{display:grid;gap:3vh}#champions .pennant{width:min(17vw,50vh/var(--n))}
 #results table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 #results th{color:var(--mute);text-align:right;font-weight:500}#results th:first-child{text-align:left}
 #results td{padding:4px 0;text-align:right}#results td:first-child{text-align:left;font-weight:700}
@@ -193,7 +202,9 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 @media(max-width:760px) and (orientation:portrait){
   #front,#steps,#steps .wide{grid-template-columns:minmax(0,1fr)}#steps{gap:56px}#steps .wide{row-gap:36px}#steps .wide h3{margin-bottom:-18px}
   #seats{gap:14px 6px}#seats canvas{max-width:96px}#seats em{font-size:14px}#rank ol{gap:2px 14px}
-  #reveal{flex-direction:column;gap:5vh}#dial{width:min(74vw,42vh)}#verdict{width:84vw;min-height:26vh}
+  #reveal{grid-template-columns:auto auto;align-content:center;gap:5vh 7vw}#dial{width:min(44vw,34vh)}#verdict{grid-column:1/-1;width:84vw;min-height:26vh}.pennant{width:min(30vw,22vh)}
+  #over{grid-template:auto minmax(0,auto)/minmax(0,560px);align-content:center;justify-items:center;gap:3vh;padding:calc(112px + var(--st)) 4vw calc(2vh + var(--sb))}#results{grid-column:1;width:100%;align-self:stretch;max-height:none}#results .rank ol{grid-template-columns:minmax(0,1fr)}
+  #champions{grid-auto-flow:column;gap:9vw;padding-right:5vw}#champions .pennant{width:min(26vw,14vh)}
   /* Em pé, as placas descem para baixo dos botões do canto e usam a largura toda. */
   .touch #plates{display:grid;grid-template-columns:repeat(3,1fr);padding-top:calc(52px + var(--st));padding-right:calc(12px + var(--sr))}
   .touch #plates:empty{display:none}
@@ -202,6 +213,6 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 @media(max-height:480px) and (orientation:landscape){
   #front{padding-top:calc(24px + var(--st))}#steps{gap:48px 28px}
   #seats{gap:8px;margin-top:36px}#seats canvas{max-width:84px}#seats strong{font-size:16px}#seats span{font-size:14px}
-  #dial{width:min(72vh,38vw)}
+  #dial{width:min(62vh,27vw)}
 }
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}#count.go{animation:none}}

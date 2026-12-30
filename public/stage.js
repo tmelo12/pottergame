@@ -30,11 +30,11 @@ export class Stage {
   }
   reset(grid) {
     this.part?.free(); this.part = undefined;
-    Object.assign(this, { grid, parts: [], texts: [], walk: new Map(), trail: new Map(), flash: new Map(), ready: [], cast: new Set(), ghost: {} });
+    Object.assign(this, { grid, parts: [], texts: [], walk: new Map(), trail: new Map(), flash: new Map(), ready: [], cast: new Set(), ghost: {}, thrust: {} });
     const at = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && grid[y * COLS + x] === 1;
     this.masks = grid.map((v, i) => { const x = i % COLS, y = Math.floor(i / COLS); return v === 1 ? at(x, y - 1) | at(x + 1, y) << 1 | at(x, y + 1) << 2 | at(x - 1, y) << 3 : 0; });
   }
-  setFloor(theme, k, box = [0, 0, W, H]) { Object.assign(this, { theme, k, box, floor: art.floor(theme, k, box), ready: [] }); }
+  setFloor(theme, k, box = [0, 0, W, H]) { Object.assign(this, { theme, k, box, floor: art.floor(theme, k, box), back: box[2] === W ? art.back(theme, k) : null, ready: [] }); }
   // Folhas de peças e fileiras, prontas antes do duelo. Só refaz se a nitidez aumentar.
   prints(S) {
     const k = clamp(Math.ceil(this.quick * 2.4) / 2, 1, 4);
@@ -69,7 +69,7 @@ export class Stage {
       if (art.fx('ring')) { this.glint(x, y, 'ring', BOOM[e.kind][0], e.r * .9, e.r * 2.5, .38); this.glint(x, y, 'burst', BOOM[e.kind][1], e.r * .6, e.r * 1.7, .3, 3); }
       else this.parts.push({ x, y, vx: 0, vy: 0, t: 0, life: .3, ring: e.r, col: BOOM[e.kind][0] });
     }
-    if (k === 'grand') { this.burst(x, y, 40, [HOUSES[e.h].color, '#fff'], 360, .8, 8); this.glint(x, y - 10, 'aura', HOUSES[e.h].color, 60, 300, .7, 2); this.glint(x, y - 10, 'pent', HOUSES[e.h].color, 40, 190, .6, -3); }
+    if (k === 'grand') { this.thrust[e.h] = 'longo'; this.burst(x, y, 40, [HOUSES[e.h].color, '#fff'], 360, .8, 8); this.glint(x, y - 10, 'aura', HOUSES[e.h].color, 60, 300, .7, 2); this.glint(x, y - 10, 'pent', HOUSES[e.h].color, 40, 190, .6, -3); }
     if (k === 'ko') this.burst(x, y, 34, ['#fff', '#d9a441', '#b9b2dc'], 240, 1, 7);
   }
 
@@ -79,7 +79,7 @@ export class Stage {
     const { c } = this; if (this.age !== art.age) { this.part?.free(); Object.assign(this, { age: art.age, part: undefined, rows: [] }); this.setFloor(this.theme, this.k, this.box); }
     this.prints(S);
     c.save(); c.beginPath(); c.rect(0, -80, W, H + 80); c.clip();
-    c.drawImage(this.floor, ...this.box);
+    c.drawImage(this.floor, ...this.box); if (this.back && this.view.y > -8 * this.view.s) c.drawImage(this.back, 0, -80, W, 88);
     if (S) { this.world(S, t, dt, w, h); this.effects(dt); }
     c.restore();
   }
@@ -126,7 +126,7 @@ export class Stage {
       // quando o servidor confirma o mesmo feitiço logo depois, ele não brilha de novo.
       if (!kind && !this.cast.has(id)) {
         if (id < 0) this.ghost[house] = t;
-        if (id < 0 || !(t - (this.ghost[house] ?? -9) < .6)) this.glint(x, y - 8, 'core', HOUSES[house].color, 30, 70, .22, 6);
+        if (id < 0 || !(t - (this.ghost[house] ?? -9) < .6)) { this.thrust[house] = t + .16; this.glint(x, y - 8, 'core', HOUSES[house].color, 30, 70, .22, 6); }
       }
       if (off(x, y)) continue;
       const col = HOUSES[house].color; c.save(); c.translate(x, y - 8);
@@ -195,6 +195,10 @@ export class Stage {
     const w = walk.get(p.id) ?? { x: p.x, y: p.y, w: 0 }, moved = Math.hypot(p.x - w.x, p.y - w.y);
     const foot = Math.floor(w.w / Math.PI); w.w = moved > .3 ? w.w + dt * 13 : 0; if (mine && w.w && Math.floor(w.w / Math.PI) !== foot) this.onStep(); w.x = p.x; w.y = p.y; walk.set(p.id, w);
     const size = fxs.mini ? .72 : fxs.giga ? 1.4 : 1.08;
+    // O mago em 3D tem 16 direções. Perto da divisa entre duas, ele fica na que já estava, para não tremer.
+    const off = Math.abs(Math.atan2(Math.sin(p.a - w.face), Math.cos(p.a - w.face))); if (!(off < art.TURN * .62)) w.face = Math.round(p.a / art.TURN) * art.TURN;
+    // Até quando o cajado fica esticado: um instante a cada feitiço, um pouco mais no grande.
+    if (this.thrust[p.h] === 'longo') this.thrust[p.h] = t + .45;
     if (p.pet === 'lesma') { c.fillStyle = '#b9b2ff22'; ell(c, p.x, p.y, 170); c.fill(); c.strokeStyle = '#b9b2ff66'; c.lineWidth = 2; c.stroke(); }
     c.save(); c.translate(p.x, p.y + 9);
     c.save(); c.translate(0, 2); c.scale(size, size); art.piece(c, part, 'sombra', [-20, -8, 40, 16], c => { c.fillStyle = '#0f082066'; ell(c, 0, 0, 19, 7); c.fill(); }); c.restore();
@@ -202,7 +206,7 @@ export class Stage {
     if (p.tm) { const tc = TEAMS[p.tm].color; c.fillStyle = tc + '40'; ell(c, 0, 2, 22 * size, 9.5 * size); c.fill(); c.strokeStyle = tc; c.lineWidth = 3.5; c.stroke(); }
     if (mine) { c.strokeStyle = '#fff'; c.lineWidth = 3; ell(c, 0, 2, 25 * size, 11 * size); c.stroke(); }
     c.save(); c.scale(size, size); if (fxs.veu) c.globalAlpha = .45;
-    art.wizard(c, { house: p.h, a: p.a, t, walk: w.w, flash: (this.flash.get(p.id) ?? 0) > performance.now(), seed: p.id }, part); c.restore();
+    art.wizard(c, { house: p.h, a: p.a, face: w.face, t: t + p.id * .37, walk: w.w, cast: t < this.thrust[p.h], flash: (this.flash.get(p.id) ?? 0) > performance.now(), seed: p.id }, part); c.restore();
     if (p.sh) { c.strokeStyle = '#d5f3ff'; c.lineWidth = 2 + p.sh * 1.5; c.fillStyle = '#d5f3ff25'; ell(c, 0, -20 * size, 31 * size, 36 * size); c.fill(); c.stroke(); }
     if (fxs.cristal) { c.fillStyle = '#f591bd70'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(Math.cos(i * 1.047) * 36, -20 + Math.sin(i * 1.047) * 42); c.closePath(); c.fill(); c.stroke(); }
     if (fxs.preso) { c.strokeStyle = '#6f9f3d'; c.lineWidth = 6; c.lineCap = 'round'; for (const k of [-14, 0, 14]) { c.beginPath(); c.moveTo(k * 1.4, 7); c.quadraticCurveTo(k - 9, -8, k + 5, -20); c.stroke(); } }

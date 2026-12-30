@@ -1,0 +1,41 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Gerador dos magos</title>
+<style>body{margin:24px;background:#46627e;color:#fff;font:16px system-ui}img{display:block;max-width:100%;margin:12px 0}</style>
+<h1>Gerando os magos</h1><p id="estado">Preparando a placa de vídeo…</p>
+<script type="module">
+import { Studio, BOX, LOOKS } from './magos3d.js';
+// Cada folha tem 9 direções (de costas a de frente, sempre para a direita: a esquerda é o espelho) e, em cada direção, estes quadros.
+const TAU = Math.PI * 2, K = 2, GAP = 2, WIDE = 2048, say = t => { document.querySelector('#estado').textContent = t; };
+const turn = n => [...Array(n).keys()].map(i => i / n * TAU);
+// Parado (3), andando (6), lançando parado (1) e lançando ao andar (3). A mesma ordem está em wizard, em public/art.js.
+const FRAMES = [...turn(3).map(idle => ({ idle })), ...turn(6).map(walk => ({ step: 1, walk })), { cast: 1 }, ...turn(3).map(walk => ({ step: 1, walk, cast: 1 }))];
+const DIRS = [...Array(9).keys()].map(i => (i - 4) * Math.PI / 8), SKINS = ['#f2c9a0', '#a86f4a', '#e0a878', '#6f4632'];
+// A folha de retratos é maior, quase de frente e sem andar: o aprendiz da sala, em quatro tons de pele, e depois um mago de cada casa.
+const CASTS = Object.keys(LOOKS).filter(h => h !== 'aprendiz'), dir = 1;
+const poses = name => name === 'retratos' ? [...SKINS.map(skin => ({ house: 'aprendiz', skin })), ...CASTS.map(house => ({ house }))].flatMap(p => turn(3).map(idle => ({ ...p, idle, dir }))) : DIRS.flatMap(dir => FRAMES.map(f => ({ house: name, dir, ...f })));
+const trim = e => {
+  const { width: w, height: h } = e, d = e.getContext('2d').getImageData(0, 0, w, h).data; let l = w, t = h, r = 0, b = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 6) { l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); b = Math.max(b, y + 1); }
+  return [l, t, r - l, b - t];
+};
+const send = (name, body) => fetch(name, { method: 'POST', body });
+const ask = new URLSearchParams(location.search), list = ask.get('casas')?.split(',') ?? ['retratos', ...CASTS], quality = +(ask.get('q') ?? .72), table = {};
+try {
+  for (const name of list) {
+    const k = name === 'retratos' ? 4 : K, w = BOX.w * k, h = BOX.h * k, studio = new Studio(w, h), cells = [], spots = []; let x = 0, y = 0, tall = 0, n = 0;
+    const all = poses(name);
+    for (const { house, ...pose } of all) {
+      const e = studio.sprite(house, { w, h, ...pose }), [l, t, a, b] = trim(e); if (x + a > WIDE) { x = 0; y += tall + GAP; tall = 0; }
+      if (!l || !t || l + a >= w || t + b >= h) throw new Error(`${name}: o quadro ${n} encosta na borda (${l}, ${t}, ${a}, ${b})`);
+      cells.push(x, y, a, b, l + BOX.x * k, t + BOX.y * k); spots.push([e, l, t, a, b, x, y]); x += a + GAP; tall = Math.max(tall, b);
+      if (++n % 6 === 0) { say(`${name}: ${n} de ${all.length}`); await new Promise(r => setTimeout(r)); }
+    }
+    const sheet = document.createElement('canvas'); sheet.width = Math.max(...spots.map(s => s[5] + s[3])); sheet.height = y + tall; const c = sheet.getContext('2d');
+    for (const [e, l, t, a, b, sx, sy] of spots) c.drawImage(e, l, t, a, b, sx, sy, a, b);
+    // A transparência das bordas é guardada sem perda e pesaria quase metade do arquivo. Cinco níveis bastam.
+    const d = c.getImageData(0, 0, sheet.width, sheet.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.round(d.data[i] / 51) * 51; c.putImageData(d, 0, 0);
+    const blob = await new Promise(r => sheet.toBlob(r, 'image/webp', quality)); await send(`/magos/${name}.webp`, blob); table[name] = { ...(name === 'retratos' && { who: CASTS }), k, w: sheet.width, h: sheet.height, cells };
+    const img = new Image(); img.src = sheet.toDataURL('image/webp', quality); document.body.append(img); studio.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  await send('/tabela', JSON.stringify(table)); say('Pronto. Pode fechar esta aba.'); document.title = 'pronto';
+} catch (e) { say('Erro: ' + e.message); document.title = 'erro'; await send('/erro', e.message); }
+</script></html>

@@ -2,6 +2,7 @@
 .env*
 node_modules
 docs
+arte
 test
 *.bat
 *.md

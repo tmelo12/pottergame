@@ -4,6 +4,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { createServer } from '../server.js';
+import { HOUSES } from '../public/shared.js';
 
 test('servidor: 6 conexões jogam, a 7ª é recusada, reconexão funciona e arquivos privados não vazam', async t => {
   const { server, game, wss } = createServer();
@@ -28,7 +29,8 @@ test('servidor: 6 conexões jogam, a 7ª é recusada, reconexão funciona e arqu
   const { token, id } = cs[2].log[0]; cs[2].close(); await new Promise(r => setTimeout(r, 60));
   const back = await open(token); assert.equal(back.log[0].id, id);
   for (const p of ['/server.js', '/../package.json', '/%2e%2e/server.js', '/package.json', '/README.md', '/.git/config', '/public/main.js', '/test/server.test.js', '/node_modules/ws/package.json']) assert.equal((await fetch('http://' + base + p)).status, 404);
-  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/walk.js', '/predict.js', '/camera.js', '/game.js', '/map.js', '/public/shared.js', '/public/walk.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/magia.png', '/qr.svg']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
+  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/walk.js', '/predict.js', '/camera.js', '/game.js', '/map.js', '/public/shared.js', '/public/walk.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/magia.png', '/qr.svg', '/magos.js', '/crests.js']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
+  for (const n of ['retratos', ...Object.keys(HOUSES)]) { const r = await fetch(`http://${base}/magos/${n}.webp?v=1`); assert.equal(r.status, 200, n); assert.equal(r.headers.get('content-type'), 'image/webp'); await r.arrayBuffer(); }
   assert.match(await (await fetch(`http://${base}/endereco`)).text(), new RegExp(`^http://[\\w.]+:${server.address().port}$`));
 });
 

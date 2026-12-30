@@ -19,22 +19,22 @@ export function aimReach(grid, p, a) {
 export const HOUSES = {
   brasa: { name: 'Brasa', color: '#f0683c', dark: '#8c2f22', passive: 'Suas runas explodem numa área 25% maior.',
     grand: 'Chuva de Cinzas', grandText: 'Brasas caem do céu sobre os rivais.',
-    icon: 'M12 1c1 5 8 7 8 14a8 8 0 0 1-16 0c0-3 2-5 3-8 2 1 3 2 3 4 1-3 3-6 2-10z' },
+    icon: 'M12.6 .8C15.8 4.6 21.2 8.4 21.2 15C21.2 19.8 17.4 23 12 23C6.6 23 2.8 19.8 2.8 15C2.8 11.6 4.8 9.8 4.9 6.6C7.4 7.4 8.8 9 8.8 11.4C11.8 8.8 13.6 5 12.6 .8ZM12.2 12L9 16.2L12.2 20.4L15.4 16.2Z' },
   mare: { name: 'Maré', color: '#41b0ea', dark: '#1d5386', passive: 'Recupera vida após 4 segundos sem levar dano.',
     grand: 'Maré Cheia', grandText: 'Uma onda circular fere e arremessa quem alcançar.',
-    icon: 'M2 9q5-8 10 0t10 0v6q-5 8-10 0t-10 0z' },
+    icon: 'M.9 21.7C.4 9.6 5.8 1 14 1C19.8 1 23.4 4.8 23.4 9.4C23.4 13.2 20.8 15.8 17.6 15.8C14.9 15.8 12.9 14 12.9 11.6C12.9 9.5 14.5 7.9 16.5 7.9C18 7.9 19.2 8.8 19.4 10.2C19.5 11.3 18.7 12.1 17.7 12.2C19.4 12.6 20.4 11.2 20.4 9.4C20.4 6.4 17.8 4.4 14.6 4.4C10.8 4.4 8 7.5 8 11.6C8 16.4 11.7 19.4 16.4 19.4C19 19.4 21.3 18.6 23.2 17.2V21.5C20.4 23.5 17.4 23.3 14.8 22.1C12 20.9 9.4 20.9 6.8 22.1C4.8 22.9 2.8 22.9 .9 21.7Z' },
   raiz: { name: 'Raiz', color: '#93c94f', dark: '#3f6a2c', passive: 'Começa com 15 pontos de vida a mais.',
     grand: 'Jardim Faminto', grandText: 'Raízes prendem os rivais próximos e brotam sob eles.',
-    icon: 'M3 21C1 9 8 2 22 2c0 13-7 20-15 17l8-10z' },
+    icon: 'M12 .8C18.6 .8 23.5 5 23.5 11C20.4 9.8 17.6 9.3 14.5 9.2C14.4 12.4 15 14.4 17 15.8C19 17.2 21.4 17.6 23.2 20.6C20.8 19.4 18.8 19.2 16.8 19.4C18.2 20.6 19 22 19.2 23.9C17.4 21.6 15.8 20.2 14 19.5C13.8 21.2 13.1 22.8 12 24C10.9 22.8 10.2 21.2 10 19.5C8.2 20.2 6.6 21.6 4.8 23.9C5 22 5.8 20.6 7.2 19.4C5.2 19.2 3.2 19.4 .8 20.6C2.6 17.6 5 17.2 7 15.8C9 14.4 9.6 12.4 9.5 9.2C6.4 9.3 3.6 9.8 .5 11C.5 5 5.4 .8 12 .8Z' },
   vento: { name: 'Vendaval', color: '#e9eef5', dark: '#7887a3', passive: 'O impulso recarrega 35% mais rápido.',
     grand: 'Cinco Ciclones', grandText: 'Cinco ciclones atravessam paredes e caçam rivais.',
-    icon: 'M12 12V1q10 2 0 11h11q-2 10-11 0v11q-10-2 0-11H1q2-10 11 0z' },
+    icon: 'M12 9.5L12 .8C16.7 1.4 18.9 4.5 17.4 8.6L14.4 10.7L14.9 11.6L23.1 8.9C24 13.5 21.7 16.6 17.4 16.4L14.4 14.3L13.8 14.9L18.9 22C14.7 24.2 11.1 23 9.9 18.8L11.1 15.4L10.2 14.9L5.1 22C1.7 18.7 1.7 14.9 5.3 12.5L9 12.5L9.1 11.6L.9 8.9C2.9 4.6 6.5 3.5 10 6.2L11.1 9.6Z' },
   eclipse: { name: 'Eclipse', color: '#b57bea', dark: '#55308a', passive: 'Seus feitiços voam 25% mais rápido.',
     grand: 'Noite Súbita', grandText: 'Você some, corre e fere mais. Os rivais ficam no escuro.',
-    icon: 'M16 1a11 11 0 1 0 7 15A10 10 0 0 1 16 1z' },
+    icon: 'M11.4 1A11 11 0 1 0 23 12.6A8.7 8.7 0 1 1 11.4 1ZM15.1 2.4A6.5 6.5 0 0 1 15.1 15.4A6.5 6.5 0 0 1 15.1 2.4Z' },
   quartzo: { name: 'Quartzo', color: '#f591bd', dark: '#97406b', passive: 'Ganha um escudo novo a cada 20 segundos.',
     grand: 'Prisma Partido', grandText: 'Vinte estilhaços ricocheteiam, e você fica intocável por 2 segundos.',
-    icon: 'M12 1l7 7-3 15H8L5 8z' },
+    icon: 'M13.1 .8L16.7 5.5L16.3 9.3L8.3 13.1L7.9 6.4ZM16 11.5L15 22.8H9.3L8.5 15.1ZM2.1 8.2L6.1 10.4L7.4 22.8H5.4L.8 13ZM22 10.2L23.2 14.5L18.8 22.8H16.9L18.1 12.4Z' },
 };
 
 export const PETS = {

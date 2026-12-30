@@ -52,7 +52,7 @@ O tutorial "Como jogar" fica na tela principal, em oito passos com imagens anima
 
 ## O que muda a cada partida
 
-- **Casa:** o sorteio dá a cada mago uma de seis casas, com uma vantagem e um grande feitiço próprios.
+- **Casa:** o sorteio dá a cada mago uma de seis casas, com uma vantagem e um grande feitiço próprios. Cada casa tem o seu mago, a sua bandeira e o seu símbolo, que aparece no placar, nas setas e nos botões.
 - **Salão:** paredes, livros e ambiente são sorteados. Cada mago nasce num canto próprio, longe dos rivais, com barreiras entre vizinhos e entradas livres para o centro.
 - **Familiares:** coruja, dragãozinho, sapo, lesma lunar, gralha e raposa aparecem nos livros. Eles curam, fortalecem ou atrapalham os rivais.
 - **Objetos:** alguns ajudam, como o chá e o espelho. Outros atrapalham, como a tinta viva e a geleia sonolenta.
@@ -99,6 +99,9 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `public/walk.js` | O andar do mago, a mesma conta no servidor e no navegador |
 | `public/stage.js` | Desenho da partida |
 | `public/art.js` | Magos, familiares, pisos e paredes; pinta os efeitos de magia com a cor de cada casa |
+| `public/crests.js` | Bandeiras das casas |
+| `public/magos/` e `public/magos.js` | Fotos dos magos em 3D e a tabela que diz onde está cada uma. São gerados: não edite à mão |
+| `arte/` | Modelos 3D dos magos e o gerador das fotos |
 | `public/magia.png` | Folha de efeitos de magia (feitiço, impacto, runa, grande feitiço) |
 | `public/audio.js` | Trilha e efeitos sonoros |
 | `public/tutorial.js` | Cenas do "Como jogar" |
@@ -106,6 +109,8 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 
 As regras rodam no servidor. O navegador envia os comandos, adianta o próprio mago na tela e se acerta com o que o servidor responde. `npm test` roda os testes.
 
+**Para mudar um mago:** edite `arte/magos3d.js`, rode `node arte/gerar.mjs brasa` com o nome da casa (sem nome, faz todas) e abra no navegador o endereço que aparecer. Leva alguns segundos por casa e pede um computador com placa de vídeo. O jogo não usa 3D ao vivo: ele mostra as fotos prontas, para pesar pouco no celular, e desenha um mago mais simples enquanto elas não chegam.
+
 ## Créditos
 
-História, desenhos, trilha e sons são originais e feitos por código. A única arte de terceiros é a folha de efeitos de magia (`public/magia.png`), feita com sprites do Particle Pack de Kenney, de domínio público (CC0). As fontes são Grenze Gotisch e Alegreya Sans, com licença SIL Open Font License 1.1. Origem e licença de cada arquivo estão em [CREDITS.md](CREDITS.md).
+História, magos em 3D, bandeiras, desenhos, trilha e sons são originais e feitos por código. A única arte de terceiros é a folha de efeitos de magia (`public/magia.png`), feita com sprites do Particle Pack de Kenney, de domínio público (CC0). As fontes são Grenze Gotisch e Alegreya Sans, com licença SIL Open Font License 1.1. Origem e licença de cada arquivo estão em [CREDITS.md](CREDITS.md).

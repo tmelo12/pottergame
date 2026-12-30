@@ -7,19 +7,21 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import qrcode from 'qrcode-generator';
 import { Game } from './game.js';
+import { HOUSES } from './public/shared.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const font = (pkg, file) => path.join(ROOT, 'node_modules/@fontsource', pkg, 'files', file);
 // Lista fechada: nada além destes arquivos é servido na rede.
 const FILES = {
   '/': ['public/index.html', 'text/html'], '/style.css': ['public/style.css', 'text/css'],
-  ...Object.fromEntries(['shared', 'walk', 'predict', 'art', 'stage', 'audio', 'main', 'tutorial', 'camera'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
+  ...Object.fromEntries(['shared', 'walk', 'predict', 'art', 'magos', 'crests', 'stage', 'audio', 'main', 'tutorial', 'camera'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
   // As imagens do tutorial são duelos em miniatura: o navegador roda as mesmas regras do servidor.
   '/game.js': ['game.js', 'text/javascript'], '/map.js': ['map.js', 'text/javascript'], '/public/shared.js': ['public/shared.js', 'text/javascript'],
   '/public/walk.js': ['public/walk.js', 'text/javascript'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json'],
   '/icone-192.png': ['public/icone-192.png', 'image/png'], '/icone-512.png': ['public/icone-512.png', 'image/png'],
   '/magia.png': ['public/magia.png', 'image/png'],
+  ...Object.fromEntries(['retratos', ...Object.keys(HOUSES)].map(n => [`/magos/${n}.webp`, [`public/magos/${n}.webp`, 'image/webp']])),
   '/titulo.woff2': [font('grenze-gotisch', 'grenze-gotisch-latin-600-normal.woff2'), 'font/woff2'],
   '/texto.woff2': [font('alegreya-sans', 'alegreya-sans-latin-500-normal.woff2'), 'font/woff2'],
   '/texto-forte.woff2': [font('alegreya-sans', 'alegreya-sans-latin-700-normal.woff2'), 'font/woff2'],

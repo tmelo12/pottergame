@@ -1,5 +1,9 @@
 # Créditos de arte
 
+## Magos e bandeiras: `arte/`, `public/magos/` e `public/crests.js`
+
+Originais deste projeto. Os magos são modelos 3D escritos em código, e as folhas de `public/magos/` são fotos deles. Nenhum arquivo de terceiros foi usado.
+
 ## Efeitos de magia: `public/magia.png`
 
 Folha montada a partir de sprites do **Particle Pack** (versão 1.1), de **Kenney Vleugels** ([kenney.nl](https://kenney.nl/assets/particle-pack)).

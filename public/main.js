@@ -1,5 +1,6 @@
 import { W, H, CELL, COLS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, THEMES, TEAMS, BOLT, boltRange } from './shared.js';
 import * as art from './art.js';
+import { flagSvg } from './crests.js';
 import { Stage, REACH, calm, clamp, ell, fog, pad } from './stage.js';
 import { Ahead, Spells } from './predict.js';
 import { collide } from './walk.js';
@@ -148,6 +149,12 @@ $('#teams').onclick = e => { const b = e.target.closest('button'); if (b && !b.d
 
 $('#lobby').addEventListener('scroll', () => body.classList.toggle('reading', $('#lobby').scrollTop > 40), { passive: true });
 
+// Os desenhos parados foram feitos antes de as fotos dos magos chegarem: refaz a sala e a lista de casas do tutorial.
+art.arrived.retratos.then(() => seats());
+art.fxReady.then(() => document.querySelectorAll('#houses canvas').forEach((e, i) => {
+  const x = e.getContext('2d'); x.save(); x.resetTransform(); x.clearRect(0, 0, e.width, e.height); x.restore(); art.wizard(x, { house: Object.keys(HOUSES)[i], a: .8, t: 1 });
+}));
+
 const teams = () => room?.mode === 'times';
 function seats() {
   const ol = $('#seats'); ol.replaceChildren();
@@ -208,12 +215,12 @@ function onRoom(was) {
   const phase = room?.phase, mine = room?.players.find(p => p.id === me), lobby = !room || phase === 'lobby';
   const reopened = lobby && $('#lobby').hidden;
   $('#lobby').hidden = !lobby; if (reopened) $('#lobby').scrollTop = 0;
-  body.classList.toggle('inlobby', lobby); body.classList.toggle('playing', phase === 'play');
+  body.classList.toggle('inlobby', lobby); body.classList.toggle('playing', phase === 'play'); art.net.busy = phase === 'play';
   $('#back').textContent = $('#top span').textContent = room ? 'Voltar ao salão' : 'Entrar no salão';
   $('#join').hidden = !!room; $('#room').hidden = !room; $('#pitch').hidden = !!room;
   $('#skills').hidden = !(live() && mine?.inMatch);
   $('#quit').hidden = lobby; if (lobby && $('#confirm').open) $('#confirm').close();
-  $('#results').hidden = phase !== 'over'; $('#reveal').hidden = phase !== 'reveal';
+  $('#over').hidden = phase !== 'over'; $('#reveal').hidden = phase !== 'reveal';
   body.classList.toggle('ready', phase === 'ready');
   if (phase !== 'play') { $('#banner').hidden = true; som.mood(18000); }
   if (!live()) { letGo(); face.hidden = true; }
@@ -251,7 +258,17 @@ function onRoom(was) {
       tr.append(td, el('td', x.kills), el('td', x.dealt)); return tr;
     }));
     ranking($('#results .rank ol'), won);
+    const best = r.rows.filter(x => won.includes(x.id)); $('#champions').style.setProperty('--n', best.length || 1); $('#champions').replaceChildren(...best.map(x => pennant(x.house)));
   }
+}
+
+// A bandeira de uma casa com o mago dela à frente. O chapéu do mago se mexe enquanto a bandeira estiver na tela.
+function pennant(house) {
+  const e = el('div'), k = el('canvas'), x = k.getContext('2d'); let i = 0; e.className = 'pennant'; e.innerHTML = flagSvg(house); e.append(k);
+  k.width = 320; k.height = 344; x.translate(160, 288); x.scale(4, 4);
+  const draw = () => { x.clearRect(-40, -72, 80, 86); if (!art.portrait(x, house, i++ / 5 + .1)) art.wizard(x, { house, a: .3, t: i }); }; draw();
+  if (!calm) { const beat = setInterval(() => (k.offsetParent ? draw() : clearInterval(beat)), 200); }
+  return e;
 }
 
 function reveal(mine) {
@@ -261,6 +278,7 @@ function reveal(mine) {
     const a = i * Math.PI / 3 - Math.PI / 2; dial.insertAdjacentHTML('beforeend', svg(k, k === mine?.house ? 'mine' : ''));
     Object.assign(dial.lastElementChild.style, { left: 50 + Math.cos(a) * 38 + '%', top: 50 + Math.sin(a) * 38 + '%' });
   });
+  $('#won').replaceChildren(...(HOUSES[mine?.house] ? [pennant(mine.house)] : []));
   const h = HOUSES[mine?.house], title = $('#verdict h2'); title.style.color = h?.color ?? '';
   if (!h) { $('#verdict .team').hidden = true; title.textContent = 'O duelo vai começar'; $('#verdict .pass').textContent = 'Você assiste a esta partida e entra na próxima.'; $('#verdict .grand').textContent = ''; dial.className = 'done'; return; }
   title.textContent = `Casa ${h.name}`; $('#verdict .pass').textContent = h.passive;
