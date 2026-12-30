@@ -1,4 +1,4 @@
-import { W, H, CELL, COLS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, THEMES, TEAMS } from './shared.js';
+import { W, H, CELL, COLS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, THEMES, TEAMS, BOLT, boltRange } from './shared.js';
 import * as art from './art.js';
 import { Stage, REACH, calm, clamp, ell, fog, pad } from './stage.js';
 import * as som from './audio.js';
@@ -337,7 +337,10 @@ function onEvent(e) {
 
 // ---------- controles ----------
 const keys = new Set(), stick = { move: null, aim: null };
-let mouse = null, firing = false, aim = 0, tapUntil = 0;
+let mouse = null, firing = false, aim = 0;
+// Celular: arrastar além de AIM_ON começa a mirar; voltar para dentro de AIM_OFF cancela o tiro. HOLD: segurar
+// parado por esse tempo (ms) passa a atirar sozinho no rival mais próximo. TAP: toque rápido, um tiro automático.
+const AIM_ON = .35, AIM_OFF = .25, HOLD = 280, TAP = 220;
 const cam = { x: W / 2, y: H / 2, s: 0, id: null };
 let view = hall.view, watch = 0;
 function letGo() { keys.clear(); firing = false; stick.move = stick.aim = null; }
@@ -372,13 +375,18 @@ addEventListener('pointermove', e => {
     let dx = e.clientX - s.ox, dy = e.clientY - s.oy; const d = Math.hypot(dx, dy), far = REACH * 1.35;
     // A base acompanha o dedo, assim inverter a direção é imediato.
     if (d > far) { s.ox += dx * (1 - far / d); s.oy += dy * (1 - far / d); dx = e.clientX - s.ox; dy = e.clientY - s.oy; }
-    s.x = dx / REACH; s.y = dy / REACH; if (Math.hypot(s.x, s.y) > .3) s.moved = true;
+    s.x = dx / REACH; s.y = dy / REACH;
+    const l = Math.hypot(s.x, s.y); if (l > AIM_ON) s.moved = true;
+    s.cancel = s.moved && l < AIM_OFF;
   }
 });
+// Mira de arrastar e soltar: o feitiço sai quando o dedo solta, na direção da linha de mira.
 function release(e) {
   for (const k in stick) if (stick[k]?.id === e.pointerId) {
-    if (k === 'aim' && !stick.aim.moved && performance.now() - stick.aim.t0 < 220) tapUntil = performance.now() + 160;
-    stick[k] = null;
+    const s = stick[k]; stick[k] = null;
+    if (k !== 'aim' || !playing()) continue;
+    if (s.moved && !s.cancel) shoot(Math.atan2(s.y, s.x));
+    else if (!s.moved && performance.now() - s.t0 < TAP) { const S = snaps.at(-1), p = S?.p.find(q => q.id === me && q.al); if (p) shoot(autoAim(S, p) ?? aim); }
   }
   if (e.pointerType !== 'touch' && e.button !== 2) firing = false;
 }
@@ -390,12 +398,20 @@ const clear = (a, b) => {
   for (let i = 1; i < n; i++) if (hall.grid[Math.floor((a.y + (b.y - a.y) * i / n) / CELL) * COLS + Math.floor((a.x + (b.x - a.x) * i / n) / CELL)]) return false;
   return true;
 };
-// No toque, segurar sem arrastar mira sozinho no rival visível mais próximo.
+function shoot(a) { aim = a; send({ t: 'p', k: 'shot', a }); buzz(10); }
+// No toque, o tiro automático vai no rival visível mais próximo, um pouco à frente de quem está andando.
 function autoAim(S, p) {
-  const reach = fog(S, p) || 560, foe = S.p.filter(q => q.al && q.id !== me && !q.fx.veu && !(p.tm && q.tm === p.tm))
-    .map(q => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter(o => o.d < reach && clear(p, o.q)).sort((a, b) => a.d - b.d)[0]?.q;
-  return foe ? Math.atan2(foe.y - p.y, foe.x - p.x) : null;
+  const reach = fog(S, p) || boltRange(p.h), near = S.p.filter(q => q.al && q.id !== me && !q.fx.veu && !(p.tm && q.tm === p.tm))
+    .map(q => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter(o => o.d < reach && clear(p, o.q)).sort((a, b) => a.d - b.d)[0];
+  if (!near) return null;
+  const { q, d } = near, O = snaps.at(-5), o = O?.p.find(x => x.id === q.id), span = O ? S.c - O.c : 0;
+  let vx = 0, vy = 0;
+  if (o && span > .02 && span < .5) { vx = (q.x - o.x) / span; vy = (q.y - o.y) / span; const v = Math.hypot(vx, vy); if (v > 400) vx = vy = 0; }
+  const lead = d / (BOLT.speed * (p.h === 'eclipse' ? BOLT.fast : 1));
+  return Math.atan2(q.y + vy * lead - p.y, q.x + vx * lead - p.x);
 }
+// No computador, a direção do mago até o ponteiro do mouse.
+function mouseAim(p) { const r = cv.getBoundingClientRect(); return Math.atan2((mouse.y - r.top - view.y) / view.s - p.y, (mouse.x - r.left - view.x) / view.s - p.x); }
 setInterval(() => {
   const S = snaps.at(-1), p = S?.p.find(q => q.id === me && q.al);
   if (!playing() || !p) return;
@@ -407,13 +423,12 @@ setInterval(() => {
     dx = x * v; dy = y * v;
   }
   if (touch) {
-    const s = stick.aim, now = performance.now();
-    if (s?.moved) { if (Math.hypot(s.x, s.y) > .2) aim = Math.atan2(s.y, s.x); f = true; }
-    else if (now < tapUntil || (s && now - s.t0 > 130)) { aim = autoAim(S, p) ?? aim; f = true; }
-    else if (dx || dy) aim = Math.atan2(dy, dx);
-  } else if (mouse) {
-    const r = cv.getBoundingClientRect(); aim = Math.atan2((mouse.y - r.top - view.y) / view.s - p.y, (mouse.x - r.left - view.x) / view.s - p.x);
-  }
+    // Arrastando, só mira: o tiro sai ao soltar (release). Parado, atira sozinho enquanto segurar.
+    const s = stick.aim;
+    if (s?.moved) { if (!s.cancel) aim = Math.atan2(s.y, s.x); }
+    else if (s && performance.now() - s.t0 > HOLD) { aim = autoAim(S, p) ?? aim; f = true; }
+    else if (!s && (dx || dy)) aim = Math.atan2(dy, dx);
+  } else if (mouse) aim = mouseAim(p);
   send({ t: 'i', dx, dy, a: aim, f });
 }, 1000 / 40);
 
@@ -459,11 +474,24 @@ function frame(now) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d1236'; c.fillRect(0, 0, r.width, r.height);
   c.save(); c.translate(view.x, view.y); c.scale(view.s, view.s);
   if (shake > .3) { if (!calm) c.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= Math.exp(-dt * 9); }
-  hall.guide = touch && stick.aim ? aim : null;
+  hall.guide = guide(S);
   hall.draw(S, t, dt, r.width, r.height);
   if (S && playing()) hall.veil(S, t);
   c.restore();
   if (S && playing()) { markers(S, r); if (touch) sticks(S, r); }
+}
+
+// Linha de mira: no celular enquanto o polegar direito mira (mais fraca quando ele atira sozinho);
+// no computador, sempre que o mouse está sobre o jogo, mais forte com o botão apertado.
+function guide(S) {
+  const p = playing() && S?.p.find(q => q.id === me && q.al);
+  if (!p) return null;
+  if (touch) {
+    const s = stick.aim;
+    if (!s || s.cancel || (!s.moved && performance.now() - s.t0 < HOLD)) return null;
+    return { a: s.moved ? Math.atan2(s.y, s.x) : aim, k: s.moved ? 1 : .55 };
+  }
+  return mouse ? { a: mouseAim(p), k: firing ? .95 : .5 } : null;
 }
 
 // Quando o salão não cabe na tela, a borda mostra onde estão os rivais e o centro seguro.
@@ -496,7 +524,7 @@ function sticks(S, r) {
   const home = { move: [92 + inset('sl'), r.height - 92 - inset('sb')], aim: [r.width - 92 - inset('sr'), r.height - 92 - inset('sb')] };
   for (const k in stick) {
     const s = stick[k];
-    pad(c, s ? s.ox - r.left : home[k][0], s ? s.oy - r.top : home[k][1], s?.x ?? 0, s?.y ?? 0, k === 'aim' ? '#d9a441' : '#f2ecff', !!s);
+    pad(c, s ? s.ox - r.left : home[k][0], s ? s.oy - r.top : home[k][1], s?.x ?? 0, s?.y ?? 0, k === 'aim' ? (s?.cancel ? '#b9b2dc' : '#d9a441') : '#f2ecff', !!s);
   }
 }
 onRoom(); requestAnimationFrame(frame);

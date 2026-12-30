@@ -1,6 +1,21 @@
 // Dados usados pelo servidor e pelo navegador.
 export const W = 1600, H = 960, CELL = 40, COLS = 40, ROWS = 24, MAX_PLAYERS = 6;
 
+// Feitiço comum: velocidade em pixels por segundo e tempo de voo. O alcance (speed * life) é o mesmo de antes
+// da mudança de velocidade, e a linha de mira mostra exatamente esse alcance. A casa Eclipse voa fast vezes mais rápido.
+export const BOLT = { speed: 680, life: 1.07, fast: 1.25, every: .4 };
+export const boltRange = house => BOLT.speed * BOLT.life * (house === 'eclipse' ? BOLT.fast : 1);
+// Até onde vai um feitiço comum lançado pelo mago p ({ x, y, h }) na direção a, no salão grid:
+// o alcance da casa, ou a primeira parede ou estante, onde o feitiço some. É o tamanho da linha de mira.
+export function aimReach(grid, p, a) {
+  const len = boltRange(p.h), cos = Math.cos(a), sin = Math.sin(a);
+  for (let d = 14; d < len; d += 5) {
+    const x = p.x + cos * d, y = p.y + sin * d;
+    if (x < 0 || y < 0 || x >= W || y >= H || grid[Math.floor(y / CELL) * COLS + Math.floor(x / CELL)]) return d;
+  }
+  return len;
+}
+
 export const HOUSES = {
   brasa: { name: 'Brasa', color: '#f0683c', dark: '#8c2f22', passive: 'Suas runas explodem numa área 25% maior.',
     grand: 'Chuva de Cinzas', grandText: 'Brasas caem do céu sobre os rivais.',

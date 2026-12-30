@@ -1,5 +1,5 @@
 // Desenha o salão e tudo o que acontece nele. A partida e as imagens do tutorial usam este mesmo código.
-import { W, H, CELL, COLS, ROWS, HOUSES, PETS, ITEMS, TEAMS } from './shared.js';
+import { W, H, CELL, COLS, ROWS, HOUSES, PETS, ITEMS, TEAMS, aimReach, boltRange } from './shared.js';
 import * as art from './art.js';
 
 export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -81,6 +81,7 @@ export class Stage {
       c.translate(0, bob); c.scale(1.35, 1.35); art.thing(c, type, t + id); c.restore();
     }
     for (const [, x, y, rad] of S.w) { c.strokeStyle = '#41b0ea'; c.lineWidth = 26; c.globalAlpha = .5; ell(c, x, y, rad); c.stroke(); c.globalAlpha = 1; c.strokeStyle = '#e8f8ff'; c.lineWidth = 5; ell(c, x, y, rad + 10); c.stroke(); }
+    this.aimLane(S);
 
     const list = [];
     for (let i = 0; i < grid.length; i++) if (grid[i] && !off(i % COLS * CELL + 20, Math.floor(i / COLS) * CELL + 20)) list.push([(Math.floor(i / COLS) + 1) * CELL, i]);
@@ -114,15 +115,32 @@ export class Stage {
     }
   }
 
+  // Linha de mira no chão: guide = { a: direção, k: força de 0 a 1 }. Ela tem a largura que acerta um mago
+  // e vai até onde o feitiço chega, ou até a primeira parede ou estante, onde ele some.
+  aimLane(S) {
+    const g = this.guide, p = g && S.p.find(q => q.id === this.me && q.al);
+    if (!p) return;
+    const { c, grid } = this, len = aimReach(grid, p, g.a), wall = len < boltRange(p.h), wide = 9;
+    if (len < 34) return;
+    c.save(); c.translate(p.x, p.y - 8); c.rotate(g.a); c.lineJoin = 'round';
+    c.globalAlpha = .26 * g.k; c.fillStyle = HOUSES[p.h].color; c.beginPath(); c.roundRect(24, -wide, len - 24, wide * 2, wide); c.fill();
+    c.globalAlpha = .8 * g.k; c.strokeStyle = '#fff'; c.lineWidth = 2; c.setLineDash([10, 8]);
+    c.beginPath(); c.moveTo(30, -wide); c.lineTo(len - wide, -wide); c.moveTo(30, wide); c.lineTo(len - wide, wide); c.stroke(); c.setLineDash([]);
+    // Ponta: onde o feitiço termina. Uma marca cheia quando bate numa parede, um aro quando acaba o alcance.
+    c.globalAlpha = g.k; ell(c, len - wide, 0, wide);
+    if (wall) { c.fillStyle = HOUSES[p.h].color; c.fill(); c.lineWidth = 3; c.strokeStyle = '#17102b'; c.stroke(); }
+    else { c.lineWidth = 5; c.strokeStyle = '#17102b'; c.stroke(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); }
+    c.restore(); c.globalAlpha = 1;
+  }
+
   mage(p, t, dt) {
-    const { c, walk, trail, guide } = this, mine = p.id === this.me, fxs = p.fx;
+    const { c, walk, trail } = this, mine = p.id === this.me, fxs = p.fx;
     if (fxs.veu && !mine) return;
     const w = walk.get(p.id) ?? { x: p.x, y: p.y, w: 0 }, moved = Math.hypot(p.x - w.x, p.y - w.y);
     const foot = Math.floor(w.w / Math.PI); w.w = moved > .3 ? w.w + dt * 13 : 0; if (mine && w.w && Math.floor(w.w / Math.PI) !== foot) this.onStep(); w.x = p.x; w.y = p.y; walk.set(p.id, w);
     const size = fxs.mini ? .72 : fxs.giga ? 1.4 : 1.08;
     if (p.pet === 'lesma') { c.fillStyle = '#b9b2ff22'; ell(c, p.x, p.y, 170); c.fill(); c.strokeStyle = '#b9b2ff66'; c.lineWidth = 2; c.stroke(); }
     c.save(); c.translate(p.x, p.y + 9);
-    if (mine && guide !== null) { c.strokeStyle = '#ffffff90'; c.lineWidth = 4; c.setLineDash([4, 12]); c.lineCap = 'round'; c.beginPath(); c.moveTo(Math.cos(guide) * 42, -14 + Math.sin(guide) * 42); c.lineTo(Math.cos(guide) * 190, -14 + Math.sin(guide) * 190); c.stroke(); c.setLineDash([]); }
     c.fillStyle = '#0f082066'; ell(c, 0, 2, 19 * size, 7 * size); c.fill();
     // No modo em times, um aro no chão com a cor do time mostra quem é colega e quem é rival.
     if (p.tm) { const tc = TEAMS[p.tm].color; c.fillStyle = tc + '40'; ell(c, 0, 2, 22 * size, 9.5 * size); c.fill(); c.strokeStyle = tc; c.lineWidth = 3.5; c.stroke(); }

@@ -99,7 +99,7 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
         return;
       }
       if (m.t === 'i') game.setInput(p, m);
-      else if (m.t === 'p') game.pressKey(p, m.k);
+      else if (m.t === 'p') game.pressKey(p, m.k, m.a);
       else if (m.t === 'team') game.pickTeam(p, m.n);
       else if (p.id === game.host && game.phase === 'lobby') {
         if (m.t === 'mode') game.setMode(m.mode, m.size);

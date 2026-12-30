@@ -1,4 +1,4 @@
-import { W, H, CELL, COLS, ROWS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS } from './public/shared.js';
+import { W, H, CELL, COLS, ROWS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, BOLT } from './public/shared.js';
 import { generateMap, BOOKS } from './map.js';
 
 const CX = W / 2, CY = H / 2, R = 15;
@@ -143,7 +143,7 @@ export class Game {
       const { x, y } = spawns[i], house = houses[i], maxHp = house === 'raiz' ? 115 : 100;
       Object.assign(p, { house, x, y, vx: 0, vy: 0, kx: 0, ky: 0, a: Math.atan2(CY - y, CX - x), hp: maxHp, maxHp,
         alive: true, inMatch: true, shield: house === 'quartzo' ? 1 : 0, shieldAt: 20, fx: {}, pet: null, grand: true,
-        fireAt: 0, runeAt: 0, dashAt: 0, dashUntil: 0, inv: 0, hurtAt: -9, pointerAt: 0, kills: 0, dealt: 0, place: 0,
+        fireAt: 0, shotA: 0, runeAt: 0, dashAt: 0, dashUntil: 0, inv: 0, hurtAt: -9, pointerAt: 0, kills: 0, dealt: 0, place: 0,
         press: {}, input: { dx: 0, dy: 0, a: 0, f: false }, ai: { next: 0, strafe: 1 } });
     });
     this.phase = 'reveal';
@@ -257,9 +257,11 @@ export class Game {
   }
 
   bolt(p, a, o = {}) {
-    const speed = (o.speed ?? 560) * (p.house === 'eclipse' && !o.kind ? 1.25 : 1);
+    const speed = (o.speed ?? BOLT.speed) * (p.house === 'eclipse' && !o.kind ? BOLT.fast : 1);
+    // O empurrão de um feitiço comum continua o mesmo de quando ele voava a 560: ficar mais rápido não arremessa mais longe.
     this.bolts.push({ id: this.nextId++, owner: p.id, h: p.house, x: p.x + Math.cos(a) * 14, y: p.y + Math.sin(a) * 14,
-      vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: 8, until: this.clock + 1.3, bounce: 0, kind: '', ...o });
+      vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: 8, until: this.clock + BOLT.life, bounce: 0, kind: '',
+      push: o.kind ? .3 : .3 * 560 / BOLT.speed, ...o });
   }
 
   castGrand(p) {
@@ -413,8 +415,12 @@ export class Game {
     // Um empurrão contra uma quina pode jogar o centro para dentro de outra célula: desfaz o passo.
     if (this.cell(p.x, p.y)) { p.x = ox; p.y = oy; p.kx = p.ky = 0; }
 
-    if (i.f && now >= p.fireAt) {
-      p.fireAt = now + .4;
+    // Tiro único (soltar a mira no celular, ou um toque rápido): fica guardado enquanto o feitiço recarrega,
+    // para não se perder se a pessoa soltar um instante antes da hora.
+    const shot = now - (p.press.shot ?? -9) < BOLT.every + .05;
+    if ((i.f || shot) && now >= p.fireAt) {
+      p.fireAt = now + BOLT.every;
+      if (shot) { p.a = p.shotA; p.press.shot = -9; }
       for (const o of this.has(p, 'triplo') ? [-.2, 0, .2] : [0]) this.bolt(p, p.a + o);
       this.emit('fire', { id: p.id, x: p.x, y: p.y });
     }
@@ -462,7 +468,7 @@ export class Game {
           p.shield--; p.inv = now + .25; b.owner = p.id; b.h = p.house; b.vx *= -1; b.vy *= -1; b.until = now + 1.2;
           this.emit('shield', { x: p.x, y: p.y });
         } else {
-          if (this.hurt(p, b.dmg, b.owner)) { p.kx += b.vx * .3; p.ky += b.vy * .3; }
+          if (this.hurt(p, b.dmg, b.owner)) { p.kx += b.vx * b.push; p.ky += b.vy * b.push; }
           b.until = 0;
         }
         break;
@@ -563,7 +569,7 @@ export class Game {
     }
     inp.dx = gx; inp.dy = gy;
     if (sees && d < 480) {
-      const lead = d / 620;
+      const lead = d / BOLT.speed;
       inp.a = Math.atan2(foe.y + foe.vy * lead - p.y, foe.x + foe.vx * lead - p.x) + (this.rng() - .5) * .6;
       inp.f = this.rng() < .4;
       if (d < 120 && this.rng() < .12) p.press.rune = now;
@@ -576,7 +582,12 @@ export class Game {
   setInput(p, m) {
     p.input = { dx: clamp(num(m.dx), -1, 1), dy: clamp(num(m.dy), -1, 1), a: num(m.a) % (Math.PI * 2), f: m.f === true };
   }
-  pressKey(p, k) { if (['rune', 'dash', 'grand'].includes(k) && this.phase === 'play' && p.alive) p.press[k] = this.clock; }
+  // a: direção do tiro único ('shot'), em radianos.
+  pressKey(p, k, a) {
+    if (!['rune', 'dash', 'grand', 'shot'].includes(k) || this.phase !== 'play' || !p.alive) return;
+    if (k === 'shot') { if (!Number.isFinite(a)) return; p.shotA = a % (Math.PI * 2); }
+    p.press[k] = this.clock;
+  }
 
   roomState() {
     return { t: 'room', phase: this.phase, host: this.host, result: this.phase === 'over' ? this.result : null,

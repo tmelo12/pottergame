@@ -73,7 +73,7 @@ class Duel {
   }
   at(s) { return this.t >= s && this.t - DT < s; }
   in(a, b) { return this.t >= a && this.t < b; }
-  press(p, k) { this.g.pressKey(p, k); this.used = this.t; }
+  press(p, k, a) { this.g.pressKey(p, k, a); this.used = this.t; }
   get hot() { return this.t - this.used < .3; }
   advance(dt) {
     dt *= this.def.rate?.(this) ?? 1; this.clock += dt; this.acc += dt;
@@ -147,6 +147,7 @@ const SCENES = {
     play(d, g, me, foe) {
       const s = d.t % 3.2; [me.input.dx, me.input.dy] = s < .3 ? [0, 0] : s < 1.05 ? [1, 0] : s < 1.5 ? [0, 1] : s < 2.25 ? [-1, 0] : s < 2.7 ? [0, -1] : [0, 0];
       walk(foe, 985, 432 + Math.sin(d.t * 1.7) * 34); face(foe, me); face(me, foe, (s > .45 && s < 1.5) || (s > 1.9 && s < 2.9));
+      d.stage.guide = { a: me.input.a, k: me.input.f ? .95 : .5 };
     },
     over(c, d) {
       const [me, foe] = d.g.players, { dx, dy, f } = me.input; cross(c, (foe.x - 540) * .9, (foe.y - 318) * .9);
@@ -154,30 +155,41 @@ const SCENES = {
       words(c, 'Mira e atira', 466, 174, 20, { edge: 5, align: 'right' }); mouse(c, 410, 188, f);
     } },
 
-  polegares: { len: 7.2, still: 2.56, theme: 'estufa', from: [500, 300], zoom: .64, screen: [30, 20, 420, 230, 12], cell: [12, 7], rows: ['.................', '..#..............', '.#...........bb..', '..............b..', '.................', '.................', '.................', '.................', '.................'],
+  polegares: { len: 7.2, still: 5.45, theme: 'estufa', from: [500, 300], zoom: .64, screen: [30, 20, 420, 230, 12], cell: [12, 7], rows: ['.................', '..#..............', '.#...........bb..', '..............b..', '.................', '.................', '.................', '.................', '.................'],
     cast: () => [['Você', 'raiz', 690, 500], ['Nêmora', 'mare', 885, 480], ['Basílio', 'quartzo', 880, 630]],
-    setup(d) { Object.assign(d, { stick: [0, 0], pull: [0, 0], aiming: false }); },
+    setup(d) { Object.assign(d, { stick: [0, 0], pull: [0, 0], aiming: false, tap: false }); },
+    // 2,4 a 4,6 s: toques rápidos, cada um um tiro automático. Depois, duas miras de arrastar e soltar.
     play(d, g, me, a, b) {
       const s = d.t, k = d.stick = s < .4 ? [0, 0] : s < 1.1 ? [.9, -.3] : s < 1.8 ? [-.6, .8] : s < 2.3 ? [0, 0] : s < 5.2 ? [Math.sin((s - 2.3) * 2.4) * .4, Math.cos((s - 2.3) * 2.4) * -.7] : s < 6.4 ? [-.55, -.15] : [0, 0];
-      [me.input.dx, me.input.dy] = k; const foe = s < 4.6 ? a : b, on = d.aiming = s > 2.4 && s < 6.6; if (on) face(me, foe, true); else { me.input.f = false; if (k[0]) me.input.a = Math.atan2(k[1], k[0]); }
-      d.stage.guide = on ? me.input.a : null; d.pull = s < 4.6 ? [0, 0] : [Math.cos(me.input.a) * .95, Math.sin(me.input.a) * .95];
+      [me.input.dx, me.input.dy] = k; me.input.f = false;
+      const taps = [2.7, 3.3, 3.9], drags = [[4.75, 5.6], [5.85, 6.5]], drag = drags.find(([x, y]) => s >= x && s < y);
+      d.tap = taps.some(x => s >= x - .1 && s < x + .06);
+      for (const x of taps) if (d.at(x)) d.press(me, 'shot', Math.atan2(a.y - me.y, a.x - me.x));
+      for (const [, y] of drags) if (d.at(y)) d.press(me, 'shot', me.input.a);
+      d.aiming = !!drag;
+      if (drag) {
+        // O dedo começa um pouco ao lado e acerta a direção antes de soltar.
+        const off = .55 * (1 - soft(span(s, drag[0], drag[0] + .55))), grow = soft(span(s, drag[0], drag[0] + .15));
+        me.input.a = Math.atan2(b.y - me.y, b.x - me.x) + off; d.pull = [Math.cos(me.input.a) * .95 * grow, Math.sin(me.input.a) * .95 * grow];
+      } else { d.pull = [0, 0]; if (s > 2.4 && s < 4.6) me.input.a = Math.atan2(a.y - me.y, a.x - me.x); else if (k[0]) me.input.a = Math.atan2(k[1], k[0]); }
+      d.stage.guide = drag ? { a: me.input.a, k: 1 } : null;
       walk(a, 885, 484 + Math.sin(s * 1.5) * 14); face(a, me); walk(b, 880 + Math.sin(s * 1.3) * 26, 630); face(b, me);
     },
     under(c) { panel(c, 6, 6, 468, 258, 36, DEEP); },
     over(c, d) {
       const at = (x, y, [kx, ky], gold, on) => { c.save(); c.translate(x, y); c.scale(.6, .6); pad(c, 0, 0, kx, ky, gold ? BRASS : MOON, on); c.restore(); return [x + kx * 27, y + ky * 27]; };
       for (const [k, x, y, r] of [['dash', 332, 219, 18], ['rune', 347, 170, 18], ['grand', 395, 133, 21]]) { ell(c, x, y, r); c.fillStyle = k === 'grand' ? BRASS : SLATE; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.5; c.stroke(); icon(c, k, 'raiz', x, y, r, k === 'grand' ? DARK : MOON); }
-      const moving = Math.hypot(...d.stick) > .1, l = at(85, 195, d.stick, false, moving), r = at(395, 195, d.pull, true, d.aiming), s = d.t;
+      const moving = Math.hypot(...d.stick) > .1, down = d.aiming || d.tap, l = at(85, 195, d.stick, false, moving), r = at(395, 195, d.pull, true, down), s = d.t;
       c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.roundRect(30, 20, 420, 230, 12); c.stroke();
-      thumb(c, l[0] - 2, l[1] + 8 + (s < .4 ? (1 - soft(s / .4)) * 60 : 0), -1, moving); const out = 1 - soft(span(s, 2, 2.4)) + soft(span(s, 6.6, 7)); if (out < 1) thumb(c, r[0] + 2 + out * 40, r[1] + 8 + out * 90, 1, d.aiming);
-      strip(c, '', s < 2.1 ? 'Polegar esquerdo: anda' : s < 4.6 ? 'Direito parado: mira sozinho' : 'Direito arrastando: você mira', 22);
+      thumb(c, l[0] - 2, l[1] + 8 + (s < .4 ? (1 - soft(s / .4)) * 60 : 0), -1, moving); const out = 1 - soft(span(s, 2, 2.4)) + soft(span(s, 6.6, 7)); if (out < 1) thumb(c, r[0] + 2 + out * 40, r[1] + 8 + out * 90, 1, down);
+      strip(c, '', s < 2.1 ? 'Polegar esquerdo: anda' : s < 4.6 ? 'Toque rápido: tiro automático' : 'Arraste para mirar e solte', 22);
     } },
 
   impulso: { len: 5, still: 1.94, theme: 'terraco', from: [560, 330], cell: [14, 8], rows: ['##..........##', '#............#', '..............', '..............', '..............', '..............'],
     cast: () => [['Você', 'mare', 655, 475], ['Turíbio', 'brasa', 960, 450]], setup(d) { d.ghosts = []; },
     rate: d => (d.in(1.84, 2.06) ? .2 : 1),
     play(d, g, me, foe) {
-      face(foe, me, d.in(.3, .34) || d.in(1.5, 1.54)); face(me, foe, d.in(2.4, 3.3));
+      face(foe, me, d.in(.3, .34) || d.in(1.58, 1.62)); face(me, foe, d.in(2.4, 3.3));
       if (d.at(1.86)) d.press(me, 'dash');
       if (g.clock < me.dashUntil && Math.round(d.t * 60) % 2 === 0) d.ghosts.push({ x: me.x, y: me.y, a: me.a, t: d.t });
       if (d.at(2)) d.stage.texts.push({ x: me.x - 62, y: me.y - 92, s: 'Sem dano', t: 0, col: '#d5f3ff' });
