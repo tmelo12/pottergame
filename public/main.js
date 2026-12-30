@@ -7,6 +7,7 @@ import { collide } from './walk.js';
 import * as som from './audio.js';
 import { aimCamera as frameCamera, SPAN } from './camera.js';
 import * as tela from './tela.js';
+import { WHOLE, resolve, handoff, step, nearest } from './watch.js';
 const { play, unlock } = som;
 
 const $ = s => document.querySelector(s), body = document.body, root = document.documentElement;
@@ -23,7 +24,7 @@ const buzz = ms => { if (touch && !calm) navigator.vibrate?.(ms); };
 function setTheme(id) { if (id !== hall.theme) hall.setFloor(id, touch ? 1.5 : 2); }
 setTheme('relogio');
 function setMap(m) {
-  setTheme(m.theme); hall.reset(Uint8Array.from(m.grid, Number)); snaps = []; ahead.clear(); spells.clear(); glide.clear(); cam.s = 0; heard = { heart: 0 };
+  setTheme(m.theme); hall.reset(Uint8Array.from(m.grid, Number)); snaps = []; ahead.clear(); spells.clear(); glide.clear(); cam.s = 0; heard = { heart: 0 }; spy.id = WHOLE; spy.pick = false;
   seed = hall.grid.reduce((a, v, i) => (v === 1 ? (a * 31 + i) % 9973 : a), 7);
 }
 
@@ -343,7 +344,7 @@ function hud(s) {
   if (box.children.length !== s.p.length || s.p.some(p => !plates.get(p.id)?.isConnected)) {
     box.replaceChildren(); plates.clear();
     for (const p of [...s.p].sort((a, b) => a.tm - b.tm)) {
-      const d = el('div'); d.className = 'plate' + (p.id === me ? ' me' : ''); d.innerHTML = svg(p.h) + '<span class="n"></span><span class="star">★</span><div class="bar"><i></i></div>';
+      const d = el('div'); d.className = 'plate' + (p.id === me ? ' me' : ''); d.dataset.id = p.id; d.innerHTML = svg(p.h) + '<span class="n"></span><span class="star">★</span><div class="bar"><i></i></div>';
       d.querySelector('.n').textContent = name(p.id); d.life = d.querySelector('i'); d.life.style.background = HOUSES[p.h].color;
       if (p.tm) { d.querySelector('.n').style.color = TEAMS[p.tm].color; d.title = 'Time ' + TEAMS[p.tm].name; }
       d.star = d.querySelector('.star'); d.star.title = 'Grande feitiço disponível'; plates.set(p.id, d); box.append(d);
@@ -398,7 +399,10 @@ function onEvent(e) {
   if (e.k === 'grand') { shake = 12; toast(`${name(e.id)} lançou ${HOUSES[e.h].grand}`); }
   if (e.k === 'take' && e.id === me) { const i = PETS[e.type] ?? ITEMS[e.type]; toast(`${i.name}: ${i.text}`); }
   if (e.k === 'hex' && e.id === me) toast('Uma gralha embaralhou seus passos');
-  if (e.k === 'ko') { toast(e.by ? `${name(e.by)} eliminou ${name(e.id)}` : `${name(e.id)} caiu`); if (e.id === me) { buzz([60, 40, 140]); watch = e.by; } }
+  if (e.k === 'ko') { toast(e.by ? `${name(e.by)} eliminou ${name(e.id)}` : `${name(e.id)} caiu`); if (e.id === me) buzz([60, 40, 140]);
+    // Caiu você ou o mago que você assistia: a câmera passa a outro (ver watch.js). A escolha feita continua valendo.
+    if (e.id === me || e.id === spy.id) { const S = snaps.at(-1); if (S) spy.id = handoff(S, e, me); if (e.id === me) spy.pick = false; }
+  }
 }
 
 // ---------- controles ----------
@@ -409,7 +413,7 @@ let mouse = null, firing = false, aim = 0;
 // dentro de AIM_OFF para de atirar. Um toque mais curto do que isso vale um tiro só, ao soltar.
 const AIM_ON = .35, AIM_OFF = .25, SETTLE = 90, HOLD = 280;
 const cam = { x: W / 2, y: H / 2, s: 0, id: null };
-let view = hall.view, watch = 0;
+let view = hall.view;
 function letGo() { keys.clear(); firing = false; stick.move = stick.aim = null; }
 addEventListener('blur', () => { letGo(); steer(); });
 addEventListener('keydown', e => {
@@ -419,6 +423,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !e.repeat) toggleFull();
   if (e.code === 'KeyM' && !e.repeat) { som.setVolume('mudo', !som.volume.mudo); toast(som.volume.mudo ? 'Som desligado' : 'Som ligado', 1200); tools(); }
   if (!live()) return;
+  // Assistindo: as setas (ou A e D) trocam o mago que a câmera acompanha.
+  const dir = watching() && { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code];
+  if (dir) { e.preventDefault(); if (!e.repeat) choose(step(seen, spy.id, dir, me)); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (!e.repeat) steer({ KeyE: 'rune', Space: 'dash', ShiftLeft: 'dash', KeyQ: 'grand' }[e.code]);
@@ -427,6 +434,13 @@ addEventListener('keyup', e => { keys.delete(e.code); steer(); });
 for (const t of ['contextmenu', 'dblclick']) cv.addEventListener(t, e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   unlock(); if (document.activeElement !== body) document.activeElement?.blur();
+  // Assistindo: tocar ou clicar num mago passa a acompanhá-lo.
+  if (watching() && (e.pointerType === 'touch' || e.button === 0)) {
+    e.preventDefault();
+    const id = nearest(seen, (e.clientX - rect.left - view.x) / view.s, (e.clientY - rect.top - view.y) / view.s, (touch ? 44 : 32) / view.s, me);
+    if (id) choose(id);
+    return;
+  }
   try { cv.setPointerCapture(e.pointerId); } catch { /* ponteiro já solto */ }
   if (e.pointerType === 'touch') {
     e.preventDefault();
@@ -510,16 +524,49 @@ setInterval(() => { if (performance.now() - sentAt > 18) steer(); }, 1000 / 40);
 function aimCamera(r, S, dt, dpr) {
   const top = touch ? hudTop : 0, h = r.height - top, fit = Math.min(r.width / W, h / (H + SKY));
   let p = S?.p.find(q => q.id === me && q.al);
-  if (!p && S && fit < .4) {
-    // Quem caiu ou só assiste numa tela pequena acompanha um mago vivo, de preferência quem o derrubou.
-    p = S.p.find(q => q.id === watch && q.al) ?? S.p.filter(q => q.al).sort((a, b) => b.hp - a.hp)[0];
-    watch = p?.id ?? 0;
+  seen = S;
+  if (!p && S && live()) {
+    // Quem caiu ou só assiste escolhe quem acompanhar. Sem escolha, a tela pequena segue um mago de pé
+    // (um colega nos times, ou quem derrubou você) e a tela grande mostra o salão inteiro.
+    spy.id = resolve(S, spy, { me, big: fit >= .4 });
+    p = spy.id === WHOLE ? null : S.p.find(q => q.id === spy.id);
   }
+  spyBar(S, p);
   const follow = p && room.phase !== 'over' ? p : null;
   som.listen(p?.x ?? cam.x, p?.y ?? cam.y);
   view = hall.view = frameCamera(cam, { width: r.width, top, height: h, W, H, sky: SKY, follow, dt });
   // Escala em que as peças do salão são pintadas de antemão (ver art.js).
   hall.quick = Math.max(follow ? Math.min(2.5, Math.min(r.width, h) / SPAN) : fit, fit) * dpr;
+}
+
+// ---------- modo espectador ----------
+// A barra embaixo diz quem a câmera acompanha. As setas dela, as do teclado, um toque no mago ou na placa dele trocam.
+const spy = { id: WHOLE, pick: false };
+let seen = null;   // a última cena desenhada, para achar o mago tocado
+const watching = () => live() && !!seen && !seen.p.some(q => q.id === me && q.al);
+function choose(id) {
+  if (!watching() || (id !== WHOLE && !seen.p.some(q => q.id === id && q.al && q.id !== me))) return;
+  spy.id = id; spy.pick = true;
+}
+const bar = el('div'), barText = el('p'), barHint = el('span'), barName = el('b');
+bar.id = 'spy'; bar.hidden = true; barText.setAttribute('aria-live', 'polite'); barText.append(barHint, barName);
+const arrow = (d, label) => {
+  const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label;
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
+  b.onclick = () => seen && choose(step(seen, spy.id, d, me)); return b;
+};
+bar.append(arrow(-1, 'Mago anterior'), barText, arrow(1, 'Próximo mago')); $('#stage').append(bar);
+$('#plates').addEventListener('click', e => { const d = e.target.closest('.plate'); if (d) choose(Number(d.dataset.id)); });
+function spyBar(S, p) {
+  const on = watching() && S.p.some(q => q.al && q.id !== me);
+  put(body, 'watching', on, (e, v) => e.classList.toggle('watching', v));
+  if (bar.hidden === on) bar.hidden = !on;
+  const id = on && p ? p.id : 0;
+  for (const [k, d] of plates) put(d, 'seen', k === id, (e, v) => e.classList.toggle('seen', v));
+  if (!on) return;
+  text(barHint, touch ? 'Toque num mago para seguir' : 'Setas ou clique num mago');
+  text(barName, p ? name(p.id) : 'Salão inteiro');
+  put(barName, 'color', p ? (p.tm ? TEAMS[p.tm].color : HOUSES[p.h].color) : '', (e, v) => { e.style.color = v; });
 }
 
 // ---------- desenho ----------

@@ -42,6 +42,7 @@ O tutorial "Como jogar" fica na tela principal, em oito passos com imagens anima
 | Grande feitiço, um por partida | `Q` | Botão dourado |
 | Tela cheia | `F` | Botão no alto da tela |
 | Som | `M` | Botão no alto da tela |
+| Escolher quem assistir, depois de cair | Setas `←` `→` (ou `A` `D`), as setas da barra embaixo, ou clique no mago ou na placa dele | Setas da barra embaixo, ou toque no mago ou na placa dele |
 | Sair da sala | Botão Sair da sala no salão, ou a porta no alto da tela durante a partida | Igual ao computador |
 
 ## Modos e ranking
@@ -97,6 +98,7 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `public/shared.js` | Casas, familiares, objetos, eventos e ambientes |
 | `public/main.js` | Telas e controles |
 | `public/camera.js` | Câmera que segue o seu mago no centro da tela |
+| `public/watch.js` | Quem a câmera acompanha depois que você cai: a sua escolha ou, sem escolha, um colega de pé nos times ou quem derrubou você |
 | `public/predict.js` | Mostra seu comando na hora, sem esperar a rede |
 | `public/walk.js` | O andar do mago, a mesma conta no servidor e no navegador |
 | `public/stage.js` | Desenho da partida |
