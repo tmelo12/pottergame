@@ -17,6 +17,14 @@ npm install
 npm start
 ```
 
+**No Docker:** o jogo continua no ar mesmo com as janelas fechadas, e o computador que hospeda não precisa do Node.js. No Windows, abra o Docker Desktop e dê dois cliques em `Iniciar no Docker.bat`. No Linux e no Mac, informe o endereço do computador na rede, que é o que vai no código QR:
+
+```
+ENDERECO=http://192.168.0.10:7777 docker compose up -d --build
+```
+
+Para desligar, pare o container `duelo-em-umbravale` no Docker Desktop ou rode `docker compose down` na pasta do jogo. Repita o início depois de reiniciar o computador, de mudar de rede ou de baixar uma versão nova. O jogo não usa banco de dados: as vitórias ficam na memória e zeram quando ele é desligado.
+
 Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro começa o duelo e pode completar os lugares com autômatos.
 
 O tutorial "Como jogar" fica na tela principal, em oito passos com imagens animadas do próprio jogo.
@@ -54,8 +62,8 @@ Depois de 90 segundos, o salão desaba pelas bordas e empurra todos para o centr
 ## Se alguém não conseguir entrar
 
 - Todos precisam estar na mesma rede. Redes de visitante costumam impedir que um aparelho enxergue o outro.
-- Na primeira vez, o Windows pode perguntar se o Node.js tem acesso à rede. Permita em **redes privadas**.
-- Com uma VPN ligada, o endereço mostrado pode ser o errado. A janela do servidor lista todos os que encontrou: tente outro ou desligue a VPN.
+- Na primeira vez, o Windows pode perguntar se o Node.js ou o Docker tem acesso à rede. Permita em **redes privadas**.
+- Com uma VPN ligada, o endereço mostrado pode ser o errado. A janela do servidor lista todos os que encontrou: tente outro ou desligue a VPN. No Docker, defina `ENDERECO` com o endereço certo antes de iniciar.
 - O jogo usa a porta 7777. Para trocar no PowerShell: `$env:PORT=8080; npm start`. No Linux e no Mac: `PORT=8080 npm start`.
 
 O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes em que você confia e não abra a porta para a internet.
@@ -73,6 +81,7 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `public/art.js` | Magos, familiares, pisos e paredes |
 | `public/audio.js` | Trilha e efeitos sonoros |
 | `public/tutorial.js` | Cenas do "Como jogar" |
+| `Dockerfile` e `compose.yaml` | Montam e ligam o container |
 
 As regras rodam no servidor. O navegador só envia os comandos e desenha o resultado. `npm test` roda os testes.
 
