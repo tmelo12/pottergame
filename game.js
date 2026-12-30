@@ -1,5 +1,6 @@
 import { W, H, CELL, COLS, ROWS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, BOLT } from './public/shared.js';
 import { cell, collide, has, radius, walk, COOL } from './public/walk.js';
+import { BOTS, clean, plain } from './public/avatar.js';
 import { generateMap, BOOKS } from './map.js';
 
 const CX = W / 2, CY = H / 2;
@@ -48,11 +49,12 @@ export class Game {
   get alive() { return this.players.filter(p => p.inMatch && p.alive); }
   player(id) { return this.players.find(p => p.id === id); }
 
-  add(name, bot = false) {
+  // avatar: o texto que descreve o visual do mago (ver public/avatar.js). Quem não mandou o seu recebe um dos prontos.
+  add(name, bot = false, avatar = null) {
     if (bot ? this.players.length >= MAX_PLAYERS || this.phase !== 'lobby' : this.humans.length >= MAX_PLAYERS) return null;
     const p = { id: this.nextId++, name, bot, connected: true, lostAt: 0, wins: 0, inMatch: false, alive: false,
       house: null, team: 0, input: { dx: 0, dy: 0, a: 0, f: false }, press: {}, kills: 0 };
-    this.players.push(p);
+    p.avatar = clean(avatar) ?? plain(p.id); this.players.push(p);
     this.trimBots();
     return p;
   }
@@ -69,8 +71,10 @@ export class Game {
   addBot() {
     const names = ['Turíbio', 'Nêmora', 'Basílio', 'Quitéria', 'Ofélio', 'Zuleide'];
     const free = names.filter(n => !this.players.some(p => p.name === n));
-    return this.add(free[0] ?? 'Autômato', true);
+    return this.add(free[0] ?? 'Autômato', true, BOTS[free[0]]);
   }
+  // O avatar só muda no salão: no duelo, os aparelhos dos outros já montaram o mago.
+  setAvatar(p, avatar) { const a = clean(avatar); if (a && this.phase === 'lobby') p.avatar = a; }
   removeBot() {
     const i = this.players.findLastIndex(p => p.bot);
     if (i >= 0 && this.phase === 'lobby') this.players.splice(i, 1);
@@ -373,7 +377,7 @@ export class Game {
       this.phase = 'over'; this.phaseEnd = this.time + 10;
       const first = p => (winners.includes(p) ? 0 : 1);
       this.result = { winner: win?.id ?? 0, team, winners: winners.map(p => p.id), rows: this.fighters.sort((a, b) => first(a) - first(b) || a.place - b.place)
-        .map(p => ({ id: p.id, name: p.name, house: p.house, team: team ? p.team : 0, kills: p.kills, dealt: Math.round(p.dealt) })) };
+        .map(p => ({ id: p.id, name: p.name, avatar: p.avatar, house: p.house, team: team ? p.team : 0, kills: p.kills, dealt: Math.round(p.dealt) })) };
       this.emit('over');
     }
   }
@@ -588,7 +592,7 @@ export class Game {
   roomState() {
     return { t: 'room', phase: this.phase, host: this.host, result: this.phase === 'over' ? this.result : null,
       mode: this.mode, size: this.teamSize, blocked: this.phase === 'lobby' ? this.blocked : '',
-      players: this.players.map(p => ({ id: p.id, name: p.name, bot: p.bot, on: p.connected, wins: p.wins, inMatch: p.inMatch, house: p.inMatch ? p.house : null, team: this.mode === 'times' ? p.team : 0 })) };
+      players: this.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar, bot: p.bot, on: p.connected, wins: p.wins, inMatch: p.inMatch, house: p.inMatch ? p.house : null, team: this.mode === 'times' ? p.team : 0 })) };
   }
   // Só para o dono do mago: o último comando recebido, há quantos ms ele vale, e o que o navegador precisa para
   // continuar o movimento daí em diante, sem esperar o próximo aviso.

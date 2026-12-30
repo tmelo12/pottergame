@@ -12,4 +12,9 @@ test('todo módulo que o navegador importa está na lista do servidor', () => {
     const code = readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
     for (const [, name] of code.matchAll(/from '\.\/([\w-]+)\.js'/g)) assert.ok(listed.has(name), `${f} importa ${name}.js, que o servidor não entrega`);
   }
+  // As regras do jogo também rodam no navegador (tutorial) e buscam os módulos pelo caminho da pasta.
+  for (const f of ['game.js', 'map.js', ...readdirSync(new URL('../public/', import.meta.url)).filter(f => server.includes(`'/public/${f}': [`)).map(f => 'public/' + f)]) {
+    const code = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    for (const [, path] of code.matchAll(/from '(\.[^']+)'/g)) { const url = new URL(path, 'http://x/' + f).pathname; assert.ok(server.includes(`'${url}': [`), `${f} importa ${url}, que o servidor não entrega`); }
+  }
 });

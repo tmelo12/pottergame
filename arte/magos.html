@@ -2,40 +2,81 @@
 <style>body{margin:24px;background:#46627e;color:#fff;font:16px system-ui}img{display:block;max-width:100%;margin:12px 0}</style>
 <h1>Gerando os magos</h1><p id="estado">Preparando a placa de vídeo…</p>
 <script type="module">
-import { Studio, BOX, LOOKS } from './magos3d.js';
-// Cada folha tem 9 direções (de costas a de frente, sempre para a direita: a esquerda é o espelho) e, em cada direção, estes quadros.
-const TAU = Math.PI * 2, K = 2, GAP = 2, WIDE = 2048, say = t => { document.querySelector('#estado').textContent = t; };
-const turn = n => [...Array(n).keys()].map(i => i / n * TAU);
-// Parado (3), andando (6), lançando parado (1) e lançando ao andar (3). A mesma ordem está em wizard, em public/art.js.
-const FRAMES = [...turn(3).map(idle => ({ idle })), ...turn(6).map(walk => ({ step: 1, walk })), { cast: 1 }, ...turn(3).map(walk => ({ step: 1, walk, cast: 1 }))];
-const DIRS = [...Array(9).keys()].map(i => (i - 4) * Math.PI / 8), SKINS = ['#f2c9a0', '#a86f4a', '#e0a878', '#6f4632'];
-// A folha de retratos é maior, quase de frente e sem andar: o aprendiz da sala, em quatro tons de pele, e depois um mago de cada casa.
-const CASTS = Object.keys(LOOKS).filter(h => h !== 'aprendiz'), dir = 1;
-const poses = name => name === 'retratos' ? [...SKINS.map(skin => ({ house: 'aprendiz', skin })), ...CASTS.map(house => ({ house }))].flatMap(p => turn(3).map(idle => ({ ...p, idle, dir }))) : DIRS.flatMap(dir => FRAMES.map(f => ({ house: name, dir, ...f })));
-const trim = e => {
-  const { width: w, height: h } = e, d = e.getContext('2d').getImageData(0, 0, w, h).data; let l = w, t = h, r = 0, b = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 6) { l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); b = Math.max(b, y + 1); }
-  return [l, t, r - l, b - t];
+import { Studio, BOX, LOOKS, SHOW } from './magos3d.js';
+import { LOOSE, HAIRS, BEARDS, EYES, GLASSES, EARS, PAINTS } from './avatar.js';
+// Um mago é montado no aparelho com várias fotos, uma por peça: o corpo com a roupa da casa, o cabelo, a barba, os olhos e os
+// adornos. Cada peça já vem cortada onde outra passa na frente dela (o chapéu, o cajado, o capuz).
+const TAU = Math.PI * 2, say = t => { document.querySelector('#estado').textContent = t; }, turn = n => [...Array(n).keys()].map(i => i / n * TAU);
+// No duelo são 9 direções (de costas a de frente, sempre para a direita: a esquerda é o espelho) com 13 poses em cada uma: parado (3),
+// andando (6), lançando parado (1) e lançando ao andar (3). A mesma ordem está em shot, em public/art.js.
+const POSES = [...turn(3).map(idle => ({ idle })), ...turn(6).map(walk => ({ step: 1, walk })), { cast: 1 }, ...turn(3).map(walk => ({ step: 1, walk, cast: 1 }))], DIRS = [...Array(9).keys()].map(i => (i - 4) * Math.PI / 8);
+// Os retratos do salão e do sorteio são maiores, quase de frente e sem andar.
+const KINDS = { duelo: { k: 2, dirs: DIRS, poses: POSES, still: [0, 3, 9, 10], q: .7, levels: 3 }, retrato: { k: 6, dirs: [1], poses: turn(3).map(idle => ({ idle })), still: [0], q: .74, levels: 5 } };
+// still: as poses que bastam para o que é preso na cabeça e só sobe e desce com ela (ver still, em public/photos.js).
+// levels: níveis de transparência nas bordas. Ela é guardada sem perda, e com todos os níveis pesaria quase metade do arquivo.
+// O pedaço do quadro onde ficam as peças da cabeça, em unidades do jogo.
+const HEAD = { x: -29, y: -55, w: 58, h: 62 }, some = (list, fn) => list.slice(1).map((_, i) => fn(i + 1));
+// Cada peça tem até duas camadas. As miúdas (fine) são guardadas sem perda: a compressão desbota linhas finas, como a armação dos óculos. O cabelo é fotografado sobre o corpo mais estreito, para não faltar atrás dos ombros.
+const PIECES = [
+  ...[0, 1].map(sex => ({ name: 'c' + sex, layers: [{ show: SHOW.base, sex }, { show: SHOW.skin, sex, area: HEAD }], rows: true })),
+  ...some(HAIRS, hair => ({ name: 'h' + hair.toString(36), layers: [{ show: SHOW.hair, sex: 1, hair, area: HEAD }, { show: SHOW.hairFx, sex: 1, hair, area: HEAD }], still: LOOSE.includes(hair) ? 0 : 1 })),
+  ...some(BEARDS, beard => ({ name: 'b' + beard, layers: [{ show: SHOW.beard, beard, area: HEAD }, { show: SHOW.beardFx, beard, area: HEAD }], still: beard < 4 ? 1 : 0 })),
+  ...[0, 1].flatMap(sex => EYES.map((_, eyes) => ({ name: 'e' + sex + eyes, layers: [{ show: SHOW.eyes, sex, eyes, area: HEAD }, { show: SHOW.brow, sex, eyes, area: HEAD }], still: 1, fine: true }))),
+  ...some(GLASSES, glass => ({ name: 'g' + glass, layers: [{ show: SHOW.glass, glass, area: HEAD }], still: 1, fine: true })),
+  ...some(EARS, ear => ({ name: 'j' + ear, layers: [{ show: SHOW.ear, ear, area: HEAD }], still: 1, fine: true })),
+  ...some(PAINTS, paint => ({ name: 'p' + paint, layers: [{ show: SHOW.paint, paint, area: HEAD }], still: 1, fine: true })),
+];
+// A menor caixa com alguma cor dentro, ou null.
+const bounds = im => {
+  const { width: w, height: h, data: d } = im; let l = w, t = h, r = 0, b = 0;
+  for (let y = 0, i = 3; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (d[i] > 20) { if (x < l) l = x; if (x >= r) r = x + 1; if (y < t) t = y; b = y + 1; }
+  return r ? [l, t, r, b] : null;
 };
+const join = list => list.reduce((a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]), null);
 const send = (name, body) => fetch(name, { method: 'POST', body });
-const ask = new URLSearchParams(location.search), list = ask.get('casas')?.split(',') ?? ['retratos', ...CASTS], quality = +(ask.get('q') ?? .72), table = {};
+
+const ask = new URLSearchParams(location.search), list = ask.get('magos')?.split(',') ?? Object.keys(LOOKS), kinds = ask.get('tipos')?.split(',') ?? Object.keys(KINDS), only = ask.get('pecas')?.split(','), table = {};
 try {
-  for (const name of list) {
-    const k = name === 'retratos' ? 4 : K, w = BOX.w * k, h = BOX.h * k, studio = new Studio(w, h), cells = [], spots = []; let x = 0, y = 0, tall = 0, n = 0;
-    const all = poses(name);
-    for (const { house, ...pose } of all) {
-      const e = studio.sprite(house, { w, h, ...pose }), [l, t, a, b] = trim(e); if (x + a > WIDE) { x = 0; y += tall + GAP; tall = 0; }
-      if (!l || !t || l + a >= w || t + b >= h) throw new Error(`${name}: o quadro ${n} encosta na borda (${l}, ${t}, ${a}, ${b})`);
-      cells.push(x, y, a, b, l + BOX.x * k, t + BOX.y * k); spots.push([e, l, t, a, b, x, y]); x += a + GAP; tall = Math.max(tall, b);
-      if (++n % 6 === 0) { say(`${name}: ${n} de ${all.length}`); await new Promise(r => setTimeout(r)); }
+  for (const look of list) for (const kind of kinds) {
+    if (kind === 'duelo' && look === 'aprendiz') continue;   // o aprendiz só existe no salão
+    const { k, dirs, poses: every, still: few, q, levels } = KINDS[kind], w = BOX.w * k, h = BOX.h * k, studio = new Studio(w, h), made = {};
+    for (const { name, layers, rows, still, fine } of PIECES) {
+      if (only && !only.includes(name)) continue;
+      const poses = still ? few.map(i => every[i]) : every, cols = poses.length;
+      const plan = []; let wide = 0, tall = 0;
+      for (const { area = BOX, ...what } of layers) {
+        // Só o pedaço que interessa é lido de volta da placa.
+        const X = (area.x - BOX.x) * k, Y = (area.y - BOX.y) * k, W = area.w * k, H = area.h * k, shots = [], boxes = [];
+        for (const dir of dirs) for (const pose of poses) {
+          const im = studio.shot(look, { w, h, area, crop: [X, Y, W, H], dir, ...pose, ...what }), b = bounds(im); shots.push(im); boxes.push(b);
+          if (b && (!b[0] || !b[1] || b[2] >= W || b[3] >= H)) throw new Error(`${look}/${name}: a foto ${shots.length} encosta na borda (${b})`);
+        }
+        const line = dirs.map((_, r) => join(boxes.slice(r * cols, r * cols + cols))), from = line.findIndex(b => b), all = join(line);
+        if (!all) { plan.push(null); continue; }
+        // O corpo muda muito de uma direção para a outra: cada fileira tem a sua caixa. As outras peças usam uma só.
+        const box = line.slice(from).map(b => (rows ? b : all)), at = [];
+        for (const [l, t, r, b] of box) { at.push(tall); tall += b - t; wide = Math.max(wide, (r - l) * cols); }
+        plan.push({ shots, from, box, at, X, Y, W, rows });
+      }
+      // A transparência das bordas perde níveis. No corpo, a pele fica com o que falta para completar a roupa: as duas juntas não passam do total.
+      const round = a => Math.round(a / 255 * levels) * 255 / levels;
+      for (const p of plan.toReversed()) p?.shots.forEach((im, i) => {
+        const d = im.data, cloth = rows && p !== plan[0] ? plan[0] : null;
+        for (let n = 0; n < d.length / 4; n++) if (d[n * 4 + 3]) {
+          const under = cloth ? cloth.shots[i].data[((Math.floor(n / p.W) + p.Y - cloth.Y) * cloth.W + n % p.W + p.X - cloth.X) * 4 + 3] : 0;
+          d[n * 4 + 3] = round(Math.min(255, d[n * 4 + 3] + under)) - round(under);
+        }
+      });
+      if (!wide) continue;   // esta peça nunca aparece neste mago
+      const sheet = document.createElement('canvas'); sheet.width = wide; sheet.height = tall; const c = sheet.getContext('2d', { willReadFrequently: true });
+      for (const p of plan) if (p) p.box.forEach(([l, t, r, b], i) => { for (let j = 0; j < cols; j++) c.putImageData(p.shots[(i + p.from) * cols + j], j * (r - l) - l, p.at[i] - t, l, t, r - l, b - t); });
+      const blob = await new Promise(r => sheet.toBlob(r, 'image/webp', fine ? 1 : q)); await send(`/magos/${look}/${kind}-${name}.webp`, blob);
+      // Quantas poses a peça tem e, de cada camada: a primeira direção em que ela aparece e, por fileira ou para todas, onde a foto começa em relação ao chão sob o mago e o tamanho dela.
+      made[name] = [cols, ...plan.map(p => p && [p.from, ...(p.rows ? p.box : p.box.slice(0, 1)).flatMap(([l, t, r, b]) => [l + p.X + BOX.x * k, t + p.Y + BOX.y * k, r - l, b - t])])];
+      say(`${look}, ${kind}: ${name}, ${Math.round(blob.size / 1024)} KB`); await new Promise(r => setTimeout(r));
     }
-    const sheet = document.createElement('canvas'); sheet.width = Math.max(...spots.map(s => s[5] + s[3])); sheet.height = y + tall; const c = sheet.getContext('2d');
-    for (const [e, l, t, a, b, sx, sy] of spots) c.drawImage(e, l, t, a, b, sx, sy, a, b);
-    // A transparência das bordas é guardada sem perda e pesaria quase metade do arquivo. Cinco níveis bastam.
-    const d = c.getImageData(0, 0, sheet.width, sheet.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.round(d.data[i] / 51) * 51; c.putImageData(d, 0, 0);
-    const blob = await new Promise(r => sheet.toBlob(r, 'image/webp', quality)); await send(`/magos/${name}.webp`, blob); table[name] = { ...(name === 'retratos' && { who: CASTS }), k, w: sheet.width, h: sheet.height, cells };
-    const img = new Image(); img.src = sheet.toDataURL('image/webp', quality); document.body.append(img); studio.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    (table[kind] ??= {})[look] = made; studio.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   await send('/tabela', JSON.stringify(table)); say('Pronto. Pode fechar esta aba.'); document.title = 'pronto';
-} catch (e) { say('Erro: ' + e.message); document.title = 'erro'; await send('/erro', e.message); }
+} catch (e) { say('Erro: ' + e.message); document.title = 'erro'; await send('/erro', e.stack ?? e.message); }
 </script></html>

@@ -66,19 +66,27 @@ kbd{font:700 .85em Texto;background:var(--deep);border-bottom:2px solid #120a26;
 #front{min-height:calc(100*var(--dvh) - 112px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px calc(5*var(--vw));padding:calc(5*var(--vh)) calc(6*var(--vw)) 24px;align-items:center}
 h1{font:600 clamp(46px,calc(6.6*var(--vw)),104px)/.88 Titulo;margin:0 0 .25em;color:var(--moon);text-wrap:balance}
 #pitch{font-size:21px;max-width:34ch;margin:0 0 1.5em}
-#join label{display:block;margin-bottom:6px;color:var(--mute)}
-#join div,#hostbar{display:flex;flex-wrap:wrap;gap:10px}
+/* Na entrada, o seu mago fica ao lado do nome. Tocar nele abre o espelho. */
+#join{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:end;max-width:520px}
+#join div{display:grid;gap:10px;justify-items:start}
+#join label{margin-bottom:-4px;color:var(--mute)}#join #name{width:100%}
+#hostbar,#exits{display:flex;flex-wrap:wrap;gap:10px}#exits{margin-top:14px}
+.intro #mine{width:clamp(104px,calc(14*var(--vw)),150px);padding:0;overflow:hidden;background:var(--deep);color:var(--moon)}
+#mine canvas{display:block;width:100%}#mine span{display:block;padding:9px 0 10px;background:var(--slate)}#mine:hover span{background:#50568a}
 input{background:var(--deep);border:2px solid var(--slate);border-radius:6px;padding:10px 14px;width:15em;max-width:100%}
-.intro button,#guide button{background:var(--brass);color:#241433;border:0;border-radius:6px 6px 16px 16px;padding:11px 22px;font-weight:700;cursor:pointer}
-.intro button:hover,#guide button:hover{background:#eebc5c}
-.intro button.quiet,#guide button.quiet{background:var(--slate);color:var(--moon)}
-.intro button.quiet:hover,#guide button.quiet:hover{background:#50568a}
-.intro button:disabled{opacity:.45;cursor:default}
+.intro button,#guide button,#ends button{background:var(--brass);color:#241433;border:0;border-radius:6px 6px 16px 16px;padding:11px 22px;font-weight:700;cursor:pointer}
+.intro button:hover,#guide button:hover,#ends button:hover{background:#eebc5c}
+.intro button.quiet,#guide button.quiet,#ends button.quiet{background:var(--slate);color:var(--moon)}
+.intro button.quiet:hover,#guide button.quiet:hover,#ends button.quiet:hover{background:#50568a}
+.intro button:disabled,#ends button:disabled{opacity:.45;cursor:default}
 #share b{display:block;font-size:25px;line-height:1.2;color:var(--brass);user-select:all;-webkit-user-select:all}
 #error{color:#ff9c8f;min-height:1.4em}
 #seats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:22px 10px}
 #seats li{text-align:center;min-width:0}
-#seats canvas{display:block;width:100%;height:auto;max-width:170px;margin:auto}
+#seats canvas{display:block;width:100%;height:auto;max-width:136px;margin:auto}
+/* O seu lugar também abre o espelho. */
+#seats button{position:relative;display:block;width:100%;max-width:136px;margin:auto;padding:0;border:0;border-radius:6px 6px 16px 16px;background:none;cursor:pointer}#seats button:hover{background:#3d416870}
+#seats button svg{position:absolute;right:6px;bottom:8px;width:32px;height:32px;padding:7px;border-radius:50%;background:var(--slate);fill:none;stroke:var(--moon);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #seats .empty canvas{opacity:.22}
 #seats strong,#seats span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #seats strong{font-size:20px}#seats span{color:var(--mute);font-size:16px}
@@ -131,6 +139,36 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 .codex li{display:grid;grid-template-columns:48px 1fr;gap:14px;align-items:center;font-size:17px;line-height:1.35}
 .codex canvas{width:48px}#codex canvas{background:var(--slate);border-radius:50%}#steps .codex p{margin:0}.codex b:first-child{margin-right:.25em}
 
+/* O espelho: o mago na frente da bandeira, com a roupa que se quer ver, e as escolhas ao lado, em abas. */
+#mirror{position:fixed;inset:0;z-index:5;outline:none;background:var(--void);display:grid;grid-template:minmax(0,1fr)/minmax(0,25em) minmax(0,34em);justify-content:center;gap:calc(5*var(--vw));padding:calc(calc(4*var(--vh)) + var(--st)) calc(calc(4*var(--vw)) + var(--sr)) calc(calc(4*var(--vh)) + var(--sb)) calc(calc(4*var(--vw)) + var(--sl))}
+#try{--w:min(270px,calc(33*var(--vh)),calc(24*var(--vw)));display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;min-width:0;text-align:center}
+#pane{position:relative;width:var(--w);aspect-ratio:100/152;margin:0 calc(.56*var(--w)) calc(.17*var(--w)) 0}
+#pane svg{display:block;width:100%;height:auto;overflow:visible;animation:desenrola .5s cubic-bezier(.2,.75,.25,1)}
+#pane canvas{position:absolute;left:36%;bottom:-11%;width:120%}
+@keyframes desenrola{from{clip-path:inset(-2% -6% 102% -6%)}to{clip-path:inset(-2% -6% -4% -6%)}}
+#note{margin:0;max-width:24em;min-height:2.9em;text-wrap:balance}
+#choose{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;max-height:max(640px,calc(1240px - calc(52*var(--vw))));align-self:center}
+#choose h2{font:600 clamp(38px,calc(4*var(--vw)),58px)/1 Titulo;margin:0 0 .3em}
+#mirror fieldset{border:0;margin:0;padding:0;min-width:0}
+#mirror legend{padding:0;margin:0 0 8px;color:var(--mute)}#mirror legend b{margin-left:.45em;color:var(--moon)}
+#mirror label{position:relative;display:block;cursor:pointer}
+#mirror input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
+#mirror input+*{display:block;width:100%;border-radius:6px 6px 14px 14px;background:var(--deep)}
+#mirror input:checked+*{outline:3px solid var(--brass);outline-offset:-3px}
+#mirror input:focus-visible+*{box-shadow:0 0 0 3px var(--moon)}
+#mirror label:hover input:not(:checked)+*{outline:2px solid #50568a;outline-offset:-2px}
+#robes div{display:grid;grid-template-columns:repeat(7,46px);gap:6px}#robes i{height:46px;padding:9px}#robes svg{display:block;width:100%;height:100%}
+#tabs{display:flex;border-bottom:2px solid var(--slate)}
+#tabs button{flex:1;min-width:0;min-height:46px;padding:0 4px;border:0;border-radius:6px 6px 0 0;background:none;color:var(--mute);font-weight:700;cursor:pointer}
+#tabs button:hover{color:var(--moon)}#tabs [aria-selected=true]{color:var(--moon);box-shadow:inset 0 -5px 0 var(--brass)}
+#panels{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:18px 4px}
+#panels fieldset+fieldset{margin-top:22px}
+.thumbs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}.thumbs canvas{height:auto;aspect-ratio:1}
+.sex div{grid-template-columns:repeat(2,minmax(0,150px))}.sex span{display:block;margin-top:4px;text-align:center;font-weight:700}
+.paints div{display:grid;grid-template-columns:repeat(auto-fill,minmax(43px,1fr));gap:8px}.skin div{grid-template-columns:repeat(8,minmax(0,43px))}.paints i{height:46px}
+#mirror .paints input:checked+*{box-shadow:inset 0 0 0 6px var(--void)}#mirror .paints input:focus-visible+*{box-shadow:0 0 0 3px var(--moon)}
+#ends{display:flex;gap:10px;padding-top:14px}#done{margin-left:auto}
+
 /* Sorteio: o ponteiro para, a bandeira da casa desenrola com o mago dela à frente, e o texto diz o que a casa faz. */
 #reveal{position:fixed;inset:0;z-index:3;background:#1d1236f0;display:grid;grid-template-columns:auto auto minmax(0,23em);align-items:center;justify-content:center;gap:clamp(24px,calc(5*var(--vw)),84px);padding:calc(4*var(--vh)) calc(calc(4*var(--vw)) + var(--sr)) calc(4*var(--vh)) calc(calc(4*var(--vw)) + var(--sl))}
 #dial{position:relative;width:min(calc(56*var(--vh)),calc(27*var(--vw)));aspect-ratio:1;border:5px solid var(--brass);border-radius:50%;flex:none}
@@ -168,7 +206,6 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 /* Deitar a tela só aparece no celular. Ligado, fica dourado. */
 #tools #turn{display:none}.touch #tools #turn{display:flex}
 #tools #turn[aria-pressed=true]{background:var(--brass);color:#241433}#tools #turn[aria-pressed=true]:hover{background:#eebc5c}
-#leave{margin-top:14px}
 
 /* Confirmação de sair no meio do duelo. */
 #confirm{border:0;padding:24px 34px 28px;width:min(500px,calc(92*var(--vw)));background:#1d1236f5;color:var(--moon);border-radius:6px 6px 34px 34px;box-shadow:0 12px 36px #0f0820cc}
@@ -211,12 +248,15 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
   .narrow #front{padding:calc(60px + var(--st)) calc(22px + var(--sr)) 22px calc(22px + var(--sl));align-items:start}
   .narrow #guide{padding-left:calc(22px + var(--sl));padding-right:calc(22px + var(--sr));padding-bottom:calc(48px + var(--sb))}
   .narrow h1{font-size:clamp(40px,calc(11*min(var(--vw),var(--vh))),64px)}.narrow #pitch{font-size:18px;margin-bottom:1em}
+  .narrow #join{gap:14px}.narrow .intro #mine{width:118px}
+  .narrow #choose h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.narrow #panels{padding:12px 4px}.narrow #panels fieldset+fieldset{margin-top:16px}
+  .narrow #note{font-size:16px;line-height:1.3}.narrow #ends{gap:8px;padding-top:10px}.narrow #ends button{padding:10px 14px}.narrow .thumbs div{grid-template-columns:repeat(auto-fill,minmax(70px,1fr))}
   .narrow #verdict p{font-size:17px;margin-bottom:.5em;line-height:1.35}
   .narrow #results{padding:16px 22px}.narrow #results h2{font-size:34px}.narrow #results td{padding:1px 0}.narrow #results .rank{margin-top:10px}.narrow #results h3{font-size:22px;margin-bottom:4px}.narrow #results .rank li{padding:1px 0}
   .narrow #confirm{padding:16px 22px 20px}.narrow #confirm h2{font-size:34px}.narrow #confirm p{margin-bottom:16px}
 /* Tela pequena em pé. */
   .tall #front,.tall #steps,.tall #steps .wide{grid-template-columns:minmax(0,1fr)}.tall #steps{gap:56px}.tall #steps .wide{row-gap:36px}.tall #steps .wide h3{margin-bottom:-18px}
-  .tall #seats{gap:14px 6px}.tall #seats canvas{max-width:96px}.tall #seats em{font-size:14px}.tall #rank ol{gap:2px 14px}
+  .tall #seats{gap:14px 6px}.tall #seats canvas,.tall #seats button{max-width:84px}.tall #seats button svg{right:-4px}.tall #seats em{font-size:14px}.tall #rank ol{gap:2px 14px}
   .tall #reveal{grid-template-columns:auto auto;align-content:center;gap:calc(5*var(--vh)) calc(7*var(--vw))}.tall #dial{width:min(calc(44*var(--vw)),calc(34*var(--vh)))}.tall #verdict{grid-column:1/-1;width:calc(84*var(--vw));min-height:calc(26*var(--vh))}.tall .pennant{width:min(calc(30*var(--vw)),calc(22*var(--vh)))}
   .tall #over{grid-template:auto minmax(0,auto)/minmax(0,560px);align-content:center;justify-items:center;gap:calc(3*var(--vh));padding:calc(112px + var(--st)) calc(4*var(--vw)) calc(calc(2*var(--vh)) + var(--sb))}.tall #results{grid-column:1;width:100%;align-self:stretch;max-height:none}.tall #results .rank ol{grid-template-columns:minmax(0,1fr)}
   .tall #champions{grid-auto-flow:column;gap:calc(9*var(--vw));padding-right:calc(5*var(--vw))}.tall #champions .pennant{width:min(calc(26*var(--vw)),calc(14*var(--vh)))}
@@ -224,11 +264,19 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
   .tall .touch #plates{display:grid;grid-template-columns:repeat(3,1fr);padding-top:calc(52px + var(--st));padding-right:calc(12px + var(--sr))}
   .tall .touch #plates:empty{display:none}
   .tall .touch #toast{bottom:calc(250px + var(--sb));max-width:calc(84*var(--vw))}
+  .tall #mirror{grid-template:auto minmax(0,1fr)/minmax(0,1fr);gap:10px;padding:calc(14px + var(--st)) calc(18px + var(--sr)) calc(14px + var(--sb)) calc(18px + var(--sl))}
+  .tall #try{--w:min(calc(31*var(--vw)),calc(19*var(--vh)));display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;gap:8px 12px;text-align:left}.tall #pane{grid-row:1/3}.tall #robes{align-self:end}.tall #note{align-self:start;min-height:5.2em}
+  .tall #robes div{grid-template-columns:repeat(3,minmax(0,1fr))}.tall #robes label:first-child{grid-column:1/-1}.tall #robes i{height:40px;padding:8px}
+  .tall #choose{max-height:none}.tall .paints div{grid-template-columns:repeat(6,minmax(0,1fr))}.tall .skin div{grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}.tall .sex div{grid-template-columns:repeat(2,minmax(0,120px))}.tall .paint div,.tall .glass div{grid-template-columns:repeat(5,minmax(0,1fr))}
 /* Tela baixa e deitada. */
+  .short #mirror{grid-template-columns:minmax(0,290px) minmax(0,1fr);gap:24px;padding-top:calc(10px + var(--st));padding-bottom:calc(10px + var(--sb))}
+  .short #try{--w:calc(32*var(--vh));gap:8px}.short #robes div{grid-template-columns:repeat(7,36px)}.short #robes i{height:36px;padding:7px}.short #robes legend{margin-bottom:2px}.short #note{font-size:15px;min-height:2.6em}
+  .short .thumbs div{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.short .sex div{grid-template-columns:repeat(2,84px)}.short .tint div{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .short .intro #mine{width:88px}.short #mine span{padding:6px 0 7px;font-size:14px}.short #join div{gap:8px}
   .short #front{padding-top:calc(24px + var(--st))}.short #steps{gap:48px 28px}
-  .short #seats{gap:8px;margin-top:36px}.short #seats canvas{max-width:84px}.short #seats strong{font-size:16px}.short #seats span{font-size:14px}
+  .short #seats{gap:8px;margin-top:36px}.short #seats canvas,.short #seats button{max-width:72px}.short #seats button svg{right:-10px}.short #seats strong{font-size:16px}.short #seats span{font-size:14px}
   .short #dial{width:min(calc(62*var(--vh)),calc(27*var(--vw)))}
-@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}#count.go{animation:none}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}#count.go,#pane svg{animation:none}}
 
 /* Modo espectador: a barra embaixo diz quem a câmera acompanha, com setas para trocar.
    As placas do alto e os magos no salão também respondem ao toque. */

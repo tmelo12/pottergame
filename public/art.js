@@ -2,8 +2,10 @@
 // e a folha de efeitos de magia (magia.png), feita com sprites do Particle Pack de Kenney, de domínio público (CC0).
 // Origem e licença em CREDITS.md.
 import { W, H, CELL, COLS, HOUSES, THEMES } from './shared.js';
-import { SHEETS } from './magos.js';
+import { net, onReady, prepare, sheet, sketch, stock } from './photos.js';
+import { HOUSE_LOOK, SKINS, TINTS, plain, read } from './avatar.js';
 import { flag } from './crests.js';
+export { net, prepare };
 const INK = '#17102b', BRASS = '#d9a441';
 export const iconPath = Object.fromEntries(Object.entries(HOUSES).map(([k, h]) => [k, new Path2D(h.icon)]));
 
@@ -38,34 +40,20 @@ const still = ([n, w], t) => { const i = Math.floor(t * w / TAU * n) % n; return
 
 // ---------- magos em 3D ----------
 // Cada mago é um modelo 3D já fotografado em 9 direções, com 13 poses em cada uma; a esquerda é o espelho da direita.
-// Copiar a foto pronta pesa menos no celular do que refazer as curvas. As folhas chegam depois da página, uma de cada vez;
-// até lá, vale o mago desenhado por código, logo abaixo.
+// Copiar a foto pronta pesa menos no celular do que refazer as curvas. As fotos vêm em peças e são montadas para cada avatar
+// (ver photos.js); até lá, vale o mago desenhado por código, logo abaixo.
 export const TURN = TAU / 16;
-const photos = {}, POSES = 13;
-// Durante o duelo a rede é só dos comandos: as folhas que ainda faltam esperam ele acabar (ver onRoom, em main.js).
-export const net = { busy: false };
-async function develop(name) {
-  if (typeof createImageBitmap === 'undefined') return;   // fora do navegador, nos testes
-  // Tela pequena não usa todos os pontos da foto: guardar menos poupa memória. Os retratos ficam inteiros.
-  const { v, k, w, h } = SHEETS[name], need = Math.min(2.5, Math.min(screen.width, screen.height) / 640) * Math.min(2, devicePixelRatio) * 1.4, z = name === 'retratos' || need > k * .85 ? 1 : need / k;
-  for (let i = 0; i < 4 && !photos[name]; i++) try {
-    if (i) await new Promise(ok => setTimeout(ok, 1500 * i));
-    while (net.busy) await new Promise(ok => setTimeout(ok, 500));
-    const r = await fetch(`/magos/${name}.webp?v=${v}`);
-    if (r.ok) photos[name] = await createImageBitmap(await r.blob(), z < 1 ? { resizeWidth: Math.round(w * z), resizeHeight: Math.round(h * z), resizeQuality: 'high' } : {});
-  } catch { /* a rede caiu: tenta de novo */ }
-}
-// arrived[nome] cumpre quando aquela folha chegou (ou desistiu). A do salão vem primeiro.
-let line = Promise.resolve();
-export const arrived = Object.fromEntries(['retratos', ...Object.keys(HOUSES)].map(n => [n, line = line.then(() => develop(n))]));
+const POSES = 13, idle = t => (Math.floor(t * 5) % 3 + 3) % 3;   // o relógio de uma cena pode começar um pouco antes do zero
+// O avatar de um mago (ver avatar.js). O tutorial não manda nenhum: cada mago dele é sempre o mesmo aprendiz, em qualquer casa.
+const who = ({ house, avatar, seed }) => avatar ?? (house && seed === undefined ? HOUSE_LOOK[house] : plain(seed));
 let white;
-function photo(c, name, i, flash = false) {
-  const im = photos[name]; if (!im) return false;
-  const { k, w, cells } = SHEETS[name], z = im.width / w, [x, y, a, b, l, t] = cells.slice(i * 6, i * 6 + 6), at = [l / k, t / k, a / k, b / k];
-  c.drawImage(im, x * z, y * z, a * z, b * z, ...at);
+function photo(c, { im, cell }, i, flash = false) {
+  if (!im) return false;
+  const [x, y, a, b, ...at] = cell(i);
+  c.drawImage(im, x, y, a, b, ...at);
   if (flash) {
     white ??= document.createElement('canvas'); white.width = a; white.height = b; const q = white.getContext('2d');
-    q.drawImage(im, x * z, y * z, a * z, b * z, 0, 0, a, b); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#ffffffc8'; q.fillRect(0, 0, a, b);
+    q.drawImage(im, x, y, a, b, 0, 0, a, b); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#ffffffc8'; q.fillRect(0, 0, a, b);
     c.drawImage(white, ...at);
   }
   return true;
@@ -74,13 +62,45 @@ function photo(c, name, i, flash = false) {
 // parado (3), andando (6), lançando parado (1) e lançando ao andar (3).
 export function shot(face, t, walk, cast) {
   const turn = Math.round(Math.asin(Math.sin(face)) / TURN) + 4, step = walk / TAU % 1;
-  return turn * POSES + (cast ? (walk ? 10 + Math.floor(step * 3) : 9) : walk ? 3 + Math.floor(step * 6) : Math.floor(t * 5) % 3);
+  return turn * POSES + (cast ? (walk ? 10 + Math.floor(step * 3) : 9) : walk ? 3 + Math.floor(step * 6) : idle(t));
 }
-// Retrato grande de um mago, quase de frente. Sem casa, o aprendiz do salão, com o tom de pele de seed.
-export function portrait(c, house, t = 0, seed = 0, flash = false) {
-  const i = house ? 4 + SHEETS.retratos.who.indexOf(house) : seed % 4;
-  return photo(c, 'retratos', i * 3 + Math.floor(t * 5) % 3, flash);
+// Retrato grande de um mago, quase de frente, com a roupa da casa ou, sem casa, a de aprendiz.
+const bust = o => sheet('retrato', o.house ?? 'aprendiz', who(o));
+export const portrait = (c, o) => photo(c, bust(o), idle(o.t ?? 0), o.flash);
+// Montam o mago antes da hora: o retrato (pose) e o do duelo (enlist). Dizem no fim se deu certo.
+export const pose = o => bust(o).done.then(() => !!bust(o).im);
+export const enlist = o => sheet('duelo', o.house, who(o)).done;
+// Uma imagem parada do tutorial pede o mago uma vez só, e fica com o desenho por código. As cenas pedem a cada quadro: só na segunda
+// vez as fotos são baixadas.
+const asked = new Set();
+function fighter(o) {
+  const code = who(o), key = o.house + code; if (o.avatar || asked.has(key)) return sheet('duelo', o.house, code);
+  asked.add(key); return { im: null };
 }
+
+// Um mago de pé num canvas da página, com k pontos por unidade do jogo. show troca de mago: até o novo ficar pronto, o anterior continua
+// lá. Se não havia nenhum e a rede demora, entra o mago desenhado por código. play faz ele se mexer enquanto estiver na tela.
+// O canvas fica fora da placa de vídeo, que o celular derruba às vezes.
+export function figure(k = 4) {
+  const e = document.createElement('canvas'); e.width = 80 * k; e.height = 86 * k;
+  const c = e.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.setTransform(k, 0, 0, k, 40 * k, 72 * k);
+  let now, next, i = 0, beat, lost = false;
+  const draw = () => {
+    if (!now || !(lost || bust(now).im)) return;
+    c.clearRect(-40, -72, 80, 86); if (!portrait(c, { ...now, t: i / 5 + .1 })) wizard(c, { ...now, a: .3, t: i / 5 });
+  };
+  return { e,
+    // then: chamada quando o mago novo aparece (pode ser duas vezes: o desenhado e a foto).
+    show(o, then) {
+      if (next && next.house === o.house && next.avatar === o.avatar) return; next = o;
+      const s = bust(o), set = () => { if (next !== o) return; now = o; lost = !s.im; draw(); then?.(); };
+      if (s.im) set(); else { s.done.then(set); if (!now) setTimeout(() => { if (!s.im) set(); }, 1500); }
+    },
+    play() { beat ??= setInterval(() => { if (e.offsetParent) { i++; draw(); } else beat = clearInterval(beat); }, 200); } };
+}
+// Uma miniatura do aprendiz, para a tela de personalizar. Devolve quem a desenha, ou null. Quem pede solta a imagem depois.
+export async function snapshot(code) { const s = await sketch('aprendiz', code); return s && { draw: c => photo(c, s, 0), free: () => s.im.close() }; }
+export const stockThumbs = () => stock('retrato', 'aprendiz');
 
 // ---------- magos por código ----------
 // Cada casa tem uma silhueta de chapéu própria, reconhecível sem depender da cor.
@@ -120,11 +140,11 @@ const HATS = {
 const GRAY = { color: '#777ba8', dark: '#484c78' }, SPIN = { brasa: [8, 7], vento: [24, 6] };
 
 // a: para onde o cajado aponta. face: a mesma direção, já arredondada para uma das 16 fotos (ver mage, em stage.js).
-export function wizard(c, { house, a = 0, face = a, t = 0, walk = 0, cast = false, flash = false, seed = 0 }, part) {
-  c.save(); if (Math.cos(face) < -1e-6) c.scale(-1, 1);
-  const done = house ? photo(c, house, shot(face, t, walk, cast), flash) : portrait(c, null, t, seed, flash); c.restore();
+export function wizard(c, { house, avatar, a = 0, face = a, t = 0, walk = 0, cast = false, flash = false, seed = 0 }, part) {
+  const code = who({ house, avatar, seed }); c.save(); if (Math.cos(face) < -1e-6) c.scale(-1, 1);
+  const done = house ? photo(c, fighter({ house, avatar, seed }), shot(face, t, walk, cast), flash) : portrait(c, { avatar: code, t, flash }); c.restore();
   if (done) return;
-  const h = HOUSES[house] ?? GRAY, side = Math.cos(a) < 0 ? -1 : 1, hop = Math.abs(Math.sin(walk)) * 4;
+  const h = HOUSES[house] ?? GRAY, me = read(code), side = Math.cos(a) < 0 ? -1 : 1, hop = Math.abs(Math.sin(walk)) * 4;
   c.save(); c.translate(0, -hop);
   const staff = () => {
     c.save(); c.translate(Math.cos(a) * 15, -10 + Math.sin(a) * 9); c.rotate(a);
@@ -136,11 +156,12 @@ export function wizard(c, { house, a = 0, face = a, t = 0, walk = 0, cast = fals
   };
   if (Math.sin(a) < -.2) staff();
   const sway = part ? Math.round(Math.sin(walk) * 2) : Math.sin(walk) * 2;
-  piece(c, part, `corpo${house}${seed % 4}${sway}${flash}`, [-24, -38, 48, 48], c => {
+  piece(c, part, `corpo${house}${code}${sway}${flash}`, [-24, -38, 48, 48], c => {
     path(c, `M-10 -20C-16 -10 -19 -2 ${-18 + sway} 3Q-9 7 0 4T${18 + sway} 3C19 -2 16 -10 10 -20Z`)(flash ? '#fff' : h.dark);
     path(c, `M-5 -18L${-7 + sway} 4Q0 6 ${7 + sway} 4L5 -18Z`)(h.color, 0);
     c.fillStyle = BRASS; c.fillRect(-11, -13, 22, 3.5);
-    oval(c, 0, -22, 14, 12); shape(c, flash ? '#fff' : ['#f2c9a0', '#a86f4a', '#e0a878', '#6f4632'][seed % 4]);
+    const tint = flash ? '#fff' : TINTS[me.tint][1]; if (me.hair) { oval(c, 0, -21, 17.5, 13.5); shape(c, tint); }
+    oval(c, 0, -22, 14, 12); shape(c, flash ? '#fff' : SKINS[me.skin][1]); if (me.beard) { c.beginPath(); c.ellipse(0, -22, 13, 11, 0, .35, Math.PI - .35); shape(c, tint, 0); }
   });
   const blink = (t + seed * 1.7) % 4 < .12 ? .6 : 3.4;
   c.save(); c.translate(Math.cos(a) * 4, Math.sin(a) * 2);
@@ -219,9 +240,9 @@ export function thing(c, type, t, part) {
 export function warm(part, mages) {
   const c = make(1, 1, () => {}).getContext('2d'), each = ([n, w], fn) => { for (let i = 0; i < n; i++) fn((i + .5) * TAU / w / n); };
   part.quiet = true;
-  for (const { h, id, name } of mages) {
-    for (const flash of [false, true]) for (let s = -2; s < 3; s++) wizard(c, { house: h, walk: Math.asin(s / 2), seed: id, flash }, part);
-    each(SPIN[h] ?? [1, 1], t => wizard(c, { house: h, t, seed: id }, part)); bolt(c, '', h, part); words(c, name, 17, 4, '#fff', part);
+  for (const { h, id, name, avatar } of mages) {
+    for (const flash of [false, true]) for (let s = -2; s < 3; s++) wizard(c, { house: h, avatar, walk: Math.asin(s / 2), seed: id, flash }, part);
+    each(SPIN[h] ?? [1, 1], t => wizard(c, { house: h, avatar, t, seed: id }, part)); bolt(c, '', h, part); words(c, name, 17, 4, '#fff', part);
   }
   for (const type of Object.keys({ ...PET_ART, ...ITEM_ART })) { each(LOOP[type] ?? [1, 1], t => thing(c, type, t, part)); }
   thing(c, 'tinta', 0, part); for (const pet of [false, true]) halo(c, pet, 0, part);
@@ -406,20 +427,22 @@ export function back(theme, k = 2) {
 // então desenhar um feitiço custa só algumas cópias de imagem por quadro, mesmo no celular.
 const FX = { core: [0, 0, 64], glow: [64, 0, 64], spark: [128, 0, 64], twirl: [192, 0, 64], burst: [256, 0, 64], ring: [320, 0, 64],
   seal: [0, 64, 128], aura: [128, 64, 128], pent: [256, 64, 128] };
-let sheet = null;
-// Avisa quando esta folha e as dos magos chegam, para as imagens paradas do tutorial se redesenharem com elas.
-export const fxReady = Promise.all([line, new Promise(ok => { if (typeof Image === 'undefined') return; const im = new Image(); im.onload = () => { sheet = im; ok(); }; im.src = '/magia.png'; })]);
+let magic = null;
+// Avisa quando esta folha chega e toda vez que um mago fica pronto, para as imagens paradas do tutorial se redesenharem.
+// Tem then, como uma promessa, mas chama a função mais de uma vez.
+export const fxReady = { then(fn) { if (magic) fn(); told.add(fn); onReady(fn); } }; const told = new Set();
+if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => { magic = im; for (const fn of told) fn(); }; im.src = '/magia.png'; }
 const tinted = new Map();
 // Devolve o sprite name pintado com color (sem cor, fica branco), ou null enquanto a folha ainda não chegou.
 // Quem chama desenha a versão antiga, feita por código, nesse meio tempo.
 export function fx(name, color = '') {
-  if (!sheet) return null;
+  if (!magic) return null;
   const key = name + color;
   let e = tinted.get(key);
   if (!e) {
     const [x, y, s] = FX[name];
     e = document.createElement('canvas'); e.width = e.height = s; const c = e.getContext('2d');
-    c.drawImage(sheet, x, y, s, s, 0, 0, s, s);
+    c.drawImage(magic, x, y, s, s, 0, 0, s, s);
     if (color) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = color; c.fillRect(0, 0, s, s); }
     tinted.set(key, e);
   }

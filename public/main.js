@@ -8,6 +8,8 @@ import * as som from './audio.js';
 import { aimCamera as frameCamera, SPAN } from './camera.js';
 import * as tela from './tela.js';
 import { WHOLE, resolve, handoff, step, nearest } from './watch.js';
+import { clean, plain, random, write } from './avatar.js';
+import * as mirror from './mirror.js';
 const { play, unlock } = som;
 
 const $ = s => document.querySelector(s), body = document.body, root = document.documentElement;
@@ -33,7 +35,7 @@ let got = 0, acked = 0, silent = 0;   // última mensagem de estado recebida, ú
 function connect() {
   clearTimeout(retry); got = acked = silent = 0;
   const old = ws, sock = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); old?.close();
-  ws.onopen = () => { sock.send(JSON.stringify({ t: 'join', name: myName, token })); $('#error').textContent = ''; };
+  ws.onopen = () => { sock.send(JSON.stringify({ t: 'join', name: myName, token, avatar: own })); $('#error').textContent = ''; };
   ws.onmessage = e => {
     if (sock !== ws) return;
     const m = JSON.parse(e.data); silent = 0;
@@ -125,6 +127,7 @@ $('#volE').onchange = () => play('take', { type: 'espelho' });
 addEventListener('pointerdown', e => { unlock(); if (!e.target.closest?.('#sound,#mute')) soundPanel(false); }, true);
 addEventListener('keydown', unlock, true);
 document.addEventListener('click', e => { if (e.target.closest('button')) { play('ui'); if (live()) document.activeElement?.blur(); } });
+document.addEventListener('change', e => { if (e.target.type === 'radio') play('ui'); });
 for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, tools);
 function setTouch(v) { touch = v; body.classList.toggle('touch', v); tela.refresh(); }
 tela.setup(() => touch); setTouch(touch); tools();
@@ -161,21 +164,36 @@ $('#teams').onclick = e => { const b = e.target.closest('button'); if (b && !b.d
 
 $('#lobby').addEventListener('scroll', () => body.classList.toggle('reading', $('#lobby').scrollTop > 40), { passive: true });
 
-// Os desenhos parados foram feitos antes de as fotos dos magos chegarem: refaz a sala e a lista de casas do tutorial.
-art.arrived.retratos.then(() => seats());
-art.fxReady.then(() => document.querySelectorAll('#houses canvas').forEach((e, i) => {
-  const x = e.getContext('2d'); x.save(); x.resetTransform(); x.clearRect(0, 0, e.width, e.height); x.restore(); art.wizard(x, { house: Object.keys(HOUSES)[i], a: .8, t: 1 });
-}));
+// A lista de casas do tutorial é desenhada antes de as fotos dos magos chegarem. Quem abre a lista vê os retratos.
+$('#houses').closest('details').addEventListener('toggle', () => document.querySelectorAll('#houses canvas').forEach((e, i) => {
+  const x = e.getContext('2d'), o = { house: Object.keys(HOUSES)[i] }; art.pose(o).then(ok => { if (!ok) return; x.save(); x.resetTransform(); x.clearRect(0, 0, e.width, e.height); x.restore(); art.portrait(x, o); });
+}), { once: true });
+
+// ---------- avatar ----------
+// O visual do seu mago fica guardado neste aparelho. Na primeira visita, ele é sorteado. Dos outros, vale o que a sala informa.
+let own = clean(localStorage.avatar) ?? write(random()); localStorage.avatar = own;
+const looks = new Map(), self = art.figure(), chairs = new Map(); hall.avatar = id => looks.get(id);
+$('#mine').prepend(self.e); self.show({ avatar: own });
+const dress = () => mirror.open(own, code => { own = localStorage.avatar = code; self.show({ avatar: own }); send({ t: 'avatar', avatar: own }); });
+$('#mine').onclick = $('#restyle').onclick = dress; $('#seats').onclick = e => { if (e.target.closest('button')) dress(); };
+// No salão, deixa à mão os corpos das seis casas, só dos gêneros que estão na sala.
+function stock() { const sexes = new Set([own, ...(room?.players ?? []).map(p => p.avatar)].map(a => a[0])); art.prepare([...sexes].flatMap(s => Object.keys(HOUSES).map(h => ['duelo', h, 'c' + s]))); }
+// As casas saíram: monta os magos do duelo, o seu primeiro. Os retratos vêm depois, para a tela de vitória.
+function muster() {
+  const all = room.players.filter(p => p.house).sort((a, b) => (b.id === me) - (a.id === me)).map(p => ({ house: p.house, avatar: p.avatar }));
+  art.prepare([]); Promise.all(all.map(art.enlist)).then(() => all.forEach(art.pose));
+}
 
 const teams = () => room?.mode === 'times';
 function seats() {
-  const ol = $('#seats'); ol.replaceChildren();
+  const ol = $('#seats'), focused = ol.contains(document.activeElement), used = new Set(); ol.replaceChildren();
   // Nos times, os colegas sentam lado a lado; quem ainda não escolheu fica por último.
   const list = teams() ? [...room.players].sort((a, b) => (a.team || 9) - (b.team || 9)) : room?.players ?? [];
   for (let i = 0; i < MAX_PLAYERS; i++) {
-    const p = list[i], li = el('li'), k = el('canvas'); k.width = 300; k.height = 270;
-    const x = k.getContext('2d'); x.translate(150, 225); x.scale(3, 3); art.wizard(x, { a: .5, t: 1, seed: p?.id ?? 0, house: null });
-    if (!p) li.className = 'empty';
+    // O retrato de cada um fica guardado: a sala avisa toda hora, e quase nunca o avatar mudou.
+    const p = list[i], li = el('li'), key = p?.id ?? 'vago' + i, f = chairs.get(key) ?? art.figure(); chairs.set(key, f); used.add(key); f.show({ avatar: p?.avatar ?? plain(0) });
+    let k = f.e; if (!p) li.className = 'empty';
+    if (p?.id === me) { k = el('button'); k.type = 'button'; k.setAttribute('aria-label', 'Personalizar seu avatar'); k.title = 'Personalizar'; k.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.8L15.6 4.8l3.6 3.6L8.8 18.8zM13 7.4l3.6 3.6"/></svg>'; k.prepend(f.e); }
     li.append(k, el('strong', p?.name ?? 'Lugar vago'),
       el('span', !p ? '' : (p.id === me ? 'Você' : p.bot ? 'Autômato' : p.on ? 'Pronto' : 'Reconectando') + (p.wins ? `, ${p.wins} ${p.wins > 1 ? 'vitórias' : 'vitória'}` : '')));
     if (p && teams()) {
@@ -186,6 +204,8 @@ function seats() {
     }
     ol.append(li);
   }
+  for (const key of chairs.keys()) if (!used.has(key)) chairs.delete(key);
+  if (focused) ol.querySelector('button')?.focus({ preventScroll: true });
 }
 
 // Ranking da sala: vitórias de cada mago desde que entrou. Empates dividem a posição.
@@ -225,9 +245,9 @@ function modes(host) {
 let crowd = 0;
 function onRoom(was) {
   const phase = room?.phase, mine = room?.players.find(p => p.id === me), lobby = !room || phase === 'lobby';
-  const reopened = lobby && $('#lobby').hidden;
+  const reopened = lobby && $('#lobby').hidden; for (const p of room?.players ?? []) looks.set(p.id, p.avatar); if (!lobby) mirror.close();
   $('#lobby').hidden = !lobby; if (reopened) $('#lobby').scrollTop = 0;
-  body.classList.toggle('inlobby', lobby); body.classList.toggle('playing', phase === 'play'); art.net.busy = phase === 'play';
+  body.classList.toggle('inlobby', lobby); body.classList.toggle('playing', phase === 'play'); art.net.busy = phase === 'play' && !!mine?.inMatch; art.net.slow = phase === 'play';
   $('#back').textContent = $('#top span').textContent = room ? 'Voltar ao salão' : 'Entrar no salão';
   $('#join').hidden = !!room; $('#room').hidden = !room; $('#pitch').hidden = !!room;
   $('#skills').hidden = !(live() && mine?.inMatch);
@@ -241,8 +261,10 @@ function onRoom(was) {
   else som.music(null);
   const n = room?.players.length ?? 0; if (lobby && room && crowd && n !== crowd) play(n > crowd ? 'join' : 'leave'); crowd = lobby ? n : 0;
   if (lobby) {
-    $('#plates').replaceChildren(); seats();
+    $('#plates').replaceChildren(); seats(); stock();
     if (room) {
+      // Mudou de avatar bem na hora em que o duelo começou: a sala só aceita agora.
+      if (was !== 'lobby' && mine && mine.avatar !== own) send({ t: 'avatar', avatar: own });
       const host = room.host === me, n = room.players.length;
       $('#hostbar').hidden = !host; $('#start').disabled = !!room.blocked;
       $('#botAdd').disabled = n >= MAX_PLAYERS; $('#botDel').disabled = !room.players.some(p => p.bot);
@@ -255,7 +277,7 @@ function onRoom(was) {
       if (!$('#qr').src) $('#qr').src = '/qr.svg';
     }
   }
-  if (phase === 'reveal' && was !== 'reveal') reveal(mine);
+  if (phase === 'reveal' && was !== 'reveal') { reveal(mine); muster(); }
   if (phase === 'ready' && was !== 'ready') { snaps = snaps.slice(-1); number = 0; begun = false; place.textContent = THEMES[hall.theme].name; }
   if (phase === 'play' && was !== 'ready' && was !== 'play') toast(THEMES[hall.theme].name, 2200);
   if (phase === 'over' && was !== 'over') {
@@ -270,17 +292,14 @@ function onRoom(was) {
       tr.append(td, el('td', x.kills), el('td', x.dealt)); return tr;
     }));
     ranking($('#results .rank ol'), won);
-    const best = r.rows.filter(x => won.includes(x.id)); $('#champions').style.setProperty('--n', best.length || 1); $('#champions').replaceChildren(...best.map(x => pennant(x.house)));
+    const best = r.rows.filter(x => won.includes(x.id)); $('#champions').style.setProperty('--n', best.length || 1); $('#champions').replaceChildren(...best.map(x => pennant(x.house, x.avatar)));
   }
 }
 
 // A bandeira de uma casa com o mago dela à frente. O chapéu do mago se mexe enquanto a bandeira estiver na tela.
-function pennant(house) {
-  const e = el('div'), k = el('canvas'), x = k.getContext('2d'); let i = 0; e.className = 'pennant'; e.innerHTML = flagSvg(house); e.append(k);
-  k.width = 320; k.height = 344; x.translate(160, 288); x.scale(4, 4);
-  const draw = () => { x.clearRect(-40, -72, 80, 86); if (!art.portrait(x, house, i++ / 5 + .1)) art.wizard(x, { house, a: .3, t: i }); }; draw();
-  if (!calm) { const beat = setInterval(() => (k.offsetParent ? draw() : clearInterval(beat)), 200); }
-  return e;
+function pennant(house, avatar) {
+  const e = el('div'), f = art.figure(); e.className = 'pennant'; e.innerHTML = flagSvg(house); e.append(f.e);
+  f.show({ house, avatar }); if (!calm) setTimeout(f.play); return e;
 }
 
 function reveal(mine) {
@@ -290,7 +309,7 @@ function reveal(mine) {
     const a = i * Math.PI / 3 - Math.PI / 2; dial.insertAdjacentHTML('beforeend', svg(k, k === mine?.house ? 'mine' : ''));
     Object.assign(dial.lastElementChild.style, { left: 50 + Math.cos(a) * 38 + '%', top: 50 + Math.sin(a) * 38 + '%' });
   });
-  $('#won').replaceChildren(...(HOUSES[mine?.house] ? [pennant(mine.house)] : []));
+  $('#won').replaceChildren(...(HOUSES[mine?.house] ? [pennant(mine.house, mine.avatar)] : []));
   const h = HOUSES[mine?.house], title = $('#verdict h2'); title.style.color = h?.color ?? '';
   if (!h) { $('#verdict .team').hidden = true; title.textContent = 'O duelo vai começar'; $('#verdict .pass').textContent = 'Você assiste a esta partida e entra na próxima.'; $('#verdict .grand').textContent = ''; dial.className = 'done'; return; }
   title.textContent = `Casa ${h.name}`; $('#verdict .pass').textContent = h.passive;

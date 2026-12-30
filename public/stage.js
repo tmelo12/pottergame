@@ -25,7 +25,7 @@ export class Stage {
   // quick: pontos da tela por unidade do salão. Acima de zero, a partida copia peças guardadas em vez de refazer as curvas.
   // sparks: fração das faíscas, menor em aparelho lento.
   constructor(c, label, onStep = () => {}) {
-    Object.assign(this, { c, label, onStep, me: 0, guide: null, theme: '', lite: false, view: { s: 1, x: 0, y: 0 }, quick: 0, sparks: calm ? 1 / 3 : 1, rows: [], age: art.age });
+    Object.assign(this, { c, label, onStep, avatar: () => undefined, me: 0, guide: null, theme: '', lite: false, view: { s: 1, x: 0, y: 0 }, quick: 0, sparks: calm ? 1 / 3 : 1, rows: [], age: art.age });
     this.reset(new Uint8Array(COLS * ROWS));
   }
   reset(grid) {
@@ -40,7 +40,7 @@ export class Stage {
     const k = clamp(Math.ceil(this.quick * 2.4) / 2, 1, 4);
     if (!S || !this.quick || k <= this.part?.k) return;
     this.part?.free(); this.part = art.print(k);
-    art.warm(this.part, S.p.map(p => ({ h: p.h, id: p.id, name: this.label(p.id) }))); for (let j = 0; j < ROWS; j++) this.row(j);
+    art.warm(this.part, S.p.map(p => ({ h: p.h, id: p.id, name: this.label(p.id), avatar: this.avatar(p.id) }))); for (let j = 0; j < ROWS; j++) this.row(j);
   }
   row(j) {
     if (!this.ready[j]) { this.ready[j] = true; this.rows[j] = art.row(this.rows[j], j, this.theme, this.grid, this.masks, this.k); }
@@ -206,7 +206,7 @@ export class Stage {
     if (p.tm) { const tc = TEAMS[p.tm].color; c.fillStyle = tc + '40'; ell(c, 0, 2, 22 * size, 9.5 * size); c.fill(); c.strokeStyle = tc; c.lineWidth = 3.5; c.stroke(); }
     if (mine) { c.strokeStyle = '#fff'; c.lineWidth = 3; ell(c, 0, 2, 25 * size, 11 * size); c.stroke(); }
     c.save(); c.scale(size, size); if (fxs.veu) c.globalAlpha = .45;
-    art.wizard(c, { house: p.h, a: p.a, face: w.face, t: t + p.id * .37, walk: w.w, cast: t < this.thrust[p.h], flash: (this.flash.get(p.id) ?? 0) > performance.now(), seed: p.id }, part); c.restore();
+    art.wizard(c, { house: p.h, avatar: this.avatar(p.id), a: p.a, face: w.face, t: t + p.id * .37, walk: w.w, cast: t < this.thrust[p.h], flash: (this.flash.get(p.id) ?? 0) > performance.now(), seed: p.id }, part); c.restore();
     if (p.sh) { c.strokeStyle = '#d5f3ff'; c.lineWidth = 2 + p.sh * 1.5; c.fillStyle = '#d5f3ff25'; ell(c, 0, -20 * size, 31 * size, 36 * size); c.fill(); c.stroke(); }
     if (fxs.cristal) { c.fillStyle = '#f591bd70'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(Math.cos(i * 1.047) * 36, -20 + Math.sin(i * 1.047) * 42); c.closePath(); c.fill(); c.stroke(); }
     if (fxs.preso) { c.strokeStyle = '#6f9f3d'; c.lineWidth = 6; c.lineCap = 'round'; for (const k of [-14, 0, 14]) { c.beginPath(); c.moveTo(k * 1.4, 7); c.quadraticCurveTo(k - 9, -8, k + 5, -20); c.stroke(); } }

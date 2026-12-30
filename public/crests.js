@@ -1,4 +1,4 @@
-// Bandeiras das seis casas, feitas por código. As cores e o logo de cada uma estão em HOUSES (shared.js).
+// Bandeiras das seis casas e a da academia, feitas por código. As cores e o logo de cada uma estão em HOUSES (shared.js).
 import { HOUSES } from './shared.js';
 // O pano é da cor escura da casa. A cor viva fica no logo e na barra, onde o elemento da casa mexe no tecido.
 // O latão fica todo no varão: dois ponteiros opostos do relógio parado, com o eixo no meio.
@@ -45,8 +45,12 @@ const CUTS = {
     weave: [['M50 21L63.5 20.6L63.5 116L50 149.5ZM74 2L86 2L86 110L74 133ZM29 19.5L36.5 20.8L36.5 116L26 133L26 2L29 2Z', '#17102b30']] },
 };
 
+// A da academia é de quem ainda não tem casa: o relógio parado, num pano liso que acaba em ponta.
+export const ACADEMY = { color: '#8a8ec0', dark: '#3d4168', cut: 'L86 121L50 148L14 121Z', hem: 'L86 111L50 138L14 111Z', weave: [],
+  icon: 'M12 1A11 11 0 1 1 12 23A11 11 0 1 1 12 1ZM12 4.3A7.7 7.7 0 1 0 12 19.7A7.7 7.7 0 1 0 12 4.3ZM10.8 6.4L13.2 6.4L13.2 11.4L16.7 14.9L15 16.6L10.8 12.4Z' };
+
 // ---------- montagem ----------
-const look = casa => CUTS[casa] && { ...HOUSES[casa], ...CUTS[casa] };
+const look = casa => (casa === 'aprendiz' ? ACADEMY : CUTS[casa] && { ...HOUSES[casa], ...CUTS[casa] });
 const ROD = 'M1.6 8L10.4 2L10.4 4.6L50 3.6L89.6 4.6L89.6 2L98.4 8L89.6 14L89.6 11.4L50 12.4L10.4 11.4L10.4 14Z';
 const HUB = 'M50 1.6C53.5 1.6 56.4 4.5 56.4 8C56.4 11.5 53.5 14.4 50 14.4C46.5 14.4 43.6 11.5 43.6 8C43.6 4.5 46.5 1.6 50 1.6Z', PIN = 'M50 6L52 8L50 10L48 8Z';
 // Alças e borda de cima do pano, iguais nas seis, e a luz das paredes do jogo: clara em cima e à esquerda.

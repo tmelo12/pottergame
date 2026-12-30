@@ -7,21 +7,22 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import qrcode from 'qrcode-generator';
 import { Game } from './game.js';
-import { HOUSES } from './public/shared.js';
+import { SHEETS } from './public/magos.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const font = (pkg, file) => path.join(ROOT, 'node_modules/@fontsource', pkg, 'files', file);
 // Lista fechada: nada além destes arquivos é servido na rede.
 const FILES = {
   '/': ['public/index.html', 'text/html'], '/style.css': ['public/style.css', 'text/css'],
-  ...Object.fromEntries(['shared', 'walk', 'predict', 'art', 'magos', 'crests', 'stage', 'audio', 'main', 'tutorial', 'camera', 'watch', 'tela'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
+  ...Object.fromEntries(['shared', 'walk', 'predict', 'art', 'avatar', 'photos', 'builder', 'mirror', 'magos', 'crests', 'stage', 'audio', 'main', 'tutorial', 'camera', 'watch', 'tela'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
   // As imagens do tutorial são duelos em miniatura: o navegador roda as mesmas regras do servidor.
   '/game.js': ['game.js', 'text/javascript'], '/map.js': ['map.js', 'text/javascript'], '/public/shared.js': ['public/shared.js', 'text/javascript'],
-  '/public/walk.js': ['public/walk.js', 'text/javascript'],
+  '/public/walk.js': ['public/walk.js', 'text/javascript'], '/public/avatar.js': ['public/avatar.js', 'text/javascript'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json'],
   '/icone-192.png': ['public/icone-192.png', 'image/png'], '/icone-512.png': ['public/icone-512.png', 'image/png'],
   '/magia.png': ['public/magia.png', 'image/png'],
-  ...Object.fromEntries(['retratos', ...Object.keys(HOUSES)].map(n => [`/magos/${n}.webp`, [`public/magos/${n}.webp`, 'image/webp']])),
+  // As fotos dos magos, uma por peça do avatar.
+  ...Object.fromEntries(Object.entries(SHEETS).flatMap(([kind, looks]) => Object.entries(looks).flatMap(([look, s]) => Object.keys(s.pieces).map(n => `magos/${look}/${kind}-${n}.webp`))).map(f => ['/' + f, ['public/' + f, 'image/webp']])),
   '/titulo.woff2': [font('grenze-gotisch', 'grenze-gotisch-latin-600-normal.woff2'), 'font/woff2'],
   '/texto.woff2': [font('alegreya-sans', 'alegreya-sans-latin-500-normal.woff2'), 'font/woff2'],
   '/texto-forte.woff2': [font('alegreya-sans', 'alegreya-sans-latin-700-normal.woff2'), 'font/woff2'],
@@ -84,9 +85,9 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
       if (m.t === 'join' && !ws.pid) {
         const name = String(m.name ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 14) || 'Aprendiz';
         let p = typeof m.token === 'string' ? game.players.find(q => q.token === m.token) : null;
-        if (p) { for (const o of wss.clients) if (o.pid === p.id) { o.pid = null; o.close(4001); } p.connected = true; }
+        if (p) { for (const o of wss.clients) if (o.pid === p.id) { o.pid = null; o.close(4001); } p.connected = true; game.setAvatar(p, m.avatar); }
         else {
-          p = game.add(name);
+          p = game.add(name, false, m.avatar);
           if (!p) return send(ws, { t: 'full' });
           p.token = randomUUID();
         }
@@ -107,6 +108,7 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
       if (m.t === 'i') game.setInput(p, m);
       else if (m.t === 'p') game.pressKey(p, m.k, m.a);
       else if (m.t === 'team') game.pickTeam(p, m.n);
+      else if (m.t === 'avatar') game.setAvatar(p, m.avatar);
       else if (p.id === game.host && game.phase === 'lobby') {
         if (m.t === 'mode') game.setMode(m.mode, m.size);
         if (m.t === 'shuffle') game.shuffleTeams();

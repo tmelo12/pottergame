@@ -2,7 +2,7 @@
 
 ## Magos e bandeiras: `arte/`, `public/magos/` e `public/crests.js`
 
-Originais deste projeto. Os magos são modelos 3D escritos em código, e as folhas de `public/magos/` são fotos deles. Nenhum arquivo de terceiros foi usado.
+Originais deste projeto. Os magos são modelos 3D escritos em código, e as imagens de `public/magos/` são fotos das peças deles: corpo, cabelos, barbas, olhos e adornos. Nenhum arquivo de terceiros foi usado.
 
 ## Efeitos de magia: `public/magia.png`
 

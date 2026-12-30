@@ -31,7 +31,7 @@ export function box(el) {
 // Tamanhos de tela que antes eram media queries viram classes, porque com a página girada
 // o navegador continua achando que a tela está em pé.
 function apply() {
-  const typing = document.activeElement?.matches?.('input:not([type=range])');
+  const typing = document.activeElement?.matches?.('input:not([type=range],[type=radio])');
   const pw = innerWidth, ph = innerHeight;
   const next = want && isTouch() && ph > pw;
   // No Android o teclado encolhe a tela; com a página girada isso trocaria a largura toda. Espera o teclado sair.

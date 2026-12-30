@@ -25,11 +25,23 @@ ENDERECO=http://192.168.0.10:7777 docker compose up -d --build
 
 Para desligar, pare o container `duelo-em-umbravale` no Docker Desktop ou rode `docker compose down` na pasta do jogo. Repita o início depois de reiniciar o computador, de mudar de rede ou de baixar uma versão nova. O jogo não usa banco de dados: as vitórias ficam na memória e zeram quando ele é desligado.
 
-Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro escolhe o modo, começa o duelo e pode completar os lugares com autômatos. Depois do sorteio das casas, uma contagem de 3 segundos mostra onde cada um está. Quando ela acaba, está valendo.
+Abra <http://localhost:7777>, escreva seu nome, monte o seu mago se quiser e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro escolhe o modo, começa o duelo e pode completar os lugares com autômatos. Depois do sorteio das casas, uma contagem de 3 segundos mostra onde cada um está. Quando ela acaba, está valendo.
 
 Quem sai da sala libera o lugar na hora. No meio do duelo, o jogo pede confirmação e quem sai conta como eliminado, sem dar ponto a ninguém. Se sobrar só um mago, ou só um time nos duelos em times, a vitória é dele.
 
 O tutorial "Como jogar" fica na tela principal, em oito passos com imagens animadas do próprio jogo.
+
+## Seu avatar
+
+![A tela Personalizar, com o mago vestido pela Casa Brasa](docs/avatar.png)
+
+O seu mago aparece ao lado do nome. Toque em **Personalizar** para escolher o gênero, o tom de pele, o corte e a cor do cabelo, os olhos, a pintura do rosto, os óculos e o brinco. No masculino também há barba e bigode. Quem não quiser mexer entra direto, com um mago sorteado.
+
+- **No salão:** toque no seu lugar ou no botão Personalizar para mudar de novo. Depois que o duelo começa, o avatar fica como está até a próxima partida.
+- **A roupa é da casa:** o sorteio veste o mago, com roupa, chapéu e cajado próprios. O gênero muda o corpo e o corte da roupa, e o rosto é sempre o que você montou.
+- **Toque da casa:** cada uma deixa um efeito no cabelo e na barba. As pontas viram fogo na Brasa, espuma na Maré, nuvem na Vendaval e cristal na Quartzo. Na Raiz nascem folhas e flores. Na Eclipse aparecem estrelas, e os olhos se acendem. Na tela Personalizar dá para ver o seu mago vestido por cada casa.
+
+O avatar fica guardado no navegador de cada aparelho.
 
 ## Controles
 
@@ -102,9 +114,12 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `public/predict.js` | Mostra seu comando na hora, sem esperar a rede |
 | `public/walk.js` | O andar do mago, a mesma conta no servidor e no navegador |
 | `public/stage.js` | Desenho da partida |
+| `public/avatar.js` | O que dá para escolher no avatar, e a leitura e a conferência dele no servidor e no navegador |
+| `public/mirror.js` | A tela Personalizar |
+| `public/photos.js` e `public/builder.js` | Baixam as fotos dos magos e montam cada avatar com elas, à parte da página, para o jogo não travar |
 | `public/art.js` | Magos, familiares, pisos e paredes; pinta os efeitos de magia com a cor de cada casa |
 | `public/crests.js` | Bandeiras das casas |
-| `public/magos/` e `public/magos.js` | Fotos dos magos em 3D e a tabela que diz onde está cada uma. São gerados: não edite à mão |
+| `public/magos/` e `public/magos.js` | Fotos dos magos em 3D, uma por peça do avatar, e a tabela que as descreve. São gerados: não edite à mão |
 | `arte/` | Modelos 3D dos magos e o gerador das fotos |
 | `public/magia.png` | Folha de efeitos de magia (feitiço, impacto, runa, grande feitiço) |
 | `public/audio.js` | Trilha e efeitos sonoros |
@@ -113,7 +128,9 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 
 As regras rodam no servidor. O navegador envia os comandos, adianta o próprio mago na tela e se acerta com o que o servidor responde. `npm test` roda os testes.
 
-**Para mudar um mago:** edite `arte/magos3d.js`, rode `node arte/gerar.mjs brasa` com o nome da casa (sem nome, faz todas) e abra no navegador o endereço que aparecer. Leva alguns segundos por casa e pede um computador com placa de vídeo. O jogo não usa 3D ao vivo: ele mostra as fotos prontas, para pesar pouco no celular, e desenha um mago mais simples enquanto elas não chegam.
+**Para mudar um mago:** edite `arte/magos3d.js`, rode `node arte/gerar.mjs magos=brasa` com o nome da casa (sem nada, faz todas) e abra no navegador o endereço que aparecer. Leva até um minuto por casa e pede um computador com placa de vídeo. Com `pecas=h4`, faz só aquela peça. O jogo não usa 3D ao vivo: ele monta cada avatar com as fotos prontas, para pesar pouco no celular, e desenha um mago mais simples enquanto elas não chegam.
+
+**Para criar uma opção de avatar**, como um corte de cabelo: acrescente o nome no fim da lista em `public/avatar.js`, modele em `arte/magos3d.js`, diga em `public/builder.js` onde fica a abertura do cabelo e gere as fotos da peça nova.
 
 ## Créditos
 

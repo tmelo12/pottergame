@@ -4,7 +4,8 @@ import http from 'node:http';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { createServer } from '../server.js';
-import { HOUSES } from '../public/shared.js';
+import { SHEETS } from '../public/magos.js';
+import { plain } from '../public/avatar.js';
 
 test('servidor: 6 conexões jogam, a 7ª é recusada, reconexão funciona e arquivos privados não vazam', async t => {
   const { server, game, wss } = createServer();
@@ -28,9 +29,10 @@ test('servidor: 6 conexões jogam, a 7ª é recusada, reconexão funciona e arqu
   for (const c of cs) assert.ok(c.log.filter(m => m.t === 's').length > 5);
   const { token, id } = cs[2].log[0]; cs[2].close(); await new Promise(r => setTimeout(r, 60));
   const back = await open(token); assert.equal(back.log[0].id, id);
-  for (const p of ['/server.js', '/../package.json', '/%2e%2e/server.js', '/package.json', '/README.md', '/.git/config', '/public/main.js', '/test/server.test.js', '/node_modules/ws/package.json']) assert.equal((await fetch('http://' + base + p)).status, 404);
-  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/walk.js', '/predict.js', '/camera.js', '/game.js', '/map.js', '/public/shared.js', '/public/walk.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/magia.png', '/qr.svg', '/magos.js', '/crests.js']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
-  for (const n of ['retratos', ...Object.keys(HOUSES)]) { const r = await fetch(`http://${base}/magos/${n}.webp?v=1`); assert.equal(r.status, 200, n); assert.equal(r.headers.get('content-type'), 'image/webp'); await r.arrayBuffer(); }
+  for (const p of ['/server.js', '/../package.json', '/%2e%2e/server.js', '/package.json', '/README.md', '/.git/config', '/public/main.js', '/test/server.test.js', '/node_modules/ws/package.json', '/magos/brasa.webp', '/magos/brasa/duelo-zz.webp', '/magos/aprendiz/duelo-c0.webp', '/magos/brasa/../../main.js.webp', '/arte/magos3d.js']) assert.equal((await fetch('http://' + base + p)).status, 404);
+  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/walk.js', '/predict.js', '/camera.js', '/game.js', '/map.js', '/public/shared.js', '/public/walk.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/magia.png', '/qr.svg', '/magos.js', '/crests.js', '/avatar.js', '/public/avatar.js', '/photos.js', '/builder.js', '/mirror.js']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
+  const photos = Object.entries(SHEETS).flatMap(([kind, looks]) => Object.entries(looks).flatMap(([look, s]) => Object.keys(s.pieces).map(n => `${look}/${kind}-${n}`)));
+  while (photos.length) await Promise.all(photos.splice(0, 24).map(async n => { const r = await fetch(`http://${base}/magos/${n}.webp?v=1`); assert.equal(r.status, 200, n); assert.equal(r.headers.get('content-type'), 'image/webp'); await r.arrayBuffer(); }));
   assert.match(await (await fetch(`http://${base}/endereco`)).text(), new RegExp(`^http://[\\w.]+:${server.address().port}$`));
 });
 
@@ -90,6 +92,23 @@ test('servidor: sair da sala libera o lugar na hora, avisa os outros e a ficha a
   assert.equal(game.phase, 'over');
   assert.equal(game.result.winner, cs[1].log[0].id);
   assert.ok(cs[1].log.some(m => m.t === 's' && m.ev.some(e => e.k === 'quit' && e.name === 'Mago')));
+});
+
+test('avatar: vai na entrada, muda no salão para todos verem e fica como está durante o duelo', async t => {
+  const { server, game, wss } = createServer();
+  t.after(() => { for (const c of wss.clients) c.terminate(); server.close(); server.closeAllConnections(); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const open = async extra => { const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}`); ws.log = []; ws.on('message', d => ws.log.push(JSON.parse(d))); await once(ws, 'open'); ws.send(JSON.stringify({ t: 'join', name: 'Mago', ...extra })); while (!ws.log.some(m => m.t === 'room')) await once(ws, 'message'); return ws; };
+  const seen = (ws, who) => ws.log.filter(m => m.t === 'room').at(-1).players.find(p => p.id === who.log[0].id).avatar;
+  const a = await open({ avatar: '147200104' }), b = await open({}), c = await open({ avatar: { x: 1 } }); await pause(60);
+  assert.equal(seen(b, a), '147200104'); for (const ws of [b, c]) assert.equal(seen(a, ws), plain(ws.log[0].id));
+  b.send(JSON.stringify({ t: 'avatar', avatar: '038431010' })); await pause(60); assert.equal(seen(a, b), '038431010');
+  for (const bad of ['038431', 'zzzzzzzzz', 7, null, ['038431010']]) b.send(JSON.stringify({ t: 'avatar', avatar: bad })); await pause(60); assert.equal(seen(a, b), '038431010');
+  // Quem volta para a sala com outro visual aparece com ele; no duelo, não.
+  const { token, id } = c.log[0]; c.close(); await pause(40); const back = await open({ token, avatar: '000000000' }); assert.equal(back.log[0].id, id); await pause(40); assert.equal(seen(a, back), '000000000');
+  a.send('{"t":"start"}'); while (game.phase !== 'reveal') await pause(5);
+  b.send(JSON.stringify({ t: 'avatar', avatar: '147200104' })); back.close(); await pause(40); const again = await open({ token, avatar: '147200104' }); await pause(60);
+  assert.equal(seen(a, b), '038431010'); assert.equal(seen(a, again), '000000000');
 });
 
 const room = async (t, n) => {

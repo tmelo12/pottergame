@@ -51,8 +51,8 @@
       <h1>Duelo em Umbravale</h1>
       <p id="pitch">A academia de magia dentro de um relógio parado. Seis magos entram no salão, um sai.</p>
       <form id="join">
-        <label for="name">Seu nome de mago</label>
-        <div><input id="name" maxlength="14" autocomplete="off" required><button>Entrar no salão</button></div>
+        <button id="mine" type="button"><span>Personalizar</span></button>
+        <div><label for="name">Seu nome de mago</label><input id="name" maxlength="14" autocomplete="off" required><button>Entrar no salão</button></div>
       </form>
       <div id="room" hidden>
         <div id="share"><img id="qr" alt="Código QR com o endereço do jogo"><p>Quem está na mesma rede entra por este endereço:<b id="address"></b></p></div>
@@ -74,7 +74,7 @@
           <button id="botDel" class="quiet">Remover autômato</button>
         </div>
         <p id="waiting"></p>
-        <button id="leave" class="quiet" type="button">Sair da sala</button>
+        <div id="exits"><button id="restyle" class="quiet" type="button">Personalizar</button><button id="leave" class="quiet" type="button">Sair da sala</button></div>
       </div>
       <p id="error" role="alert"></p>
       <button id="learn" class="quiet" type="button">Como jogar</button>
@@ -152,6 +152,16 @@
     </ol>
     <button id="top" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span>Entrar no salão</span></button>
   </section>
+</section>
+
+<section id="mirror" role="dialog" aria-modal="true" aria-labelledby="mirrorTitle" tabindex="-1" hidden>
+  <div id="try"><div id="pane"></div><p id="note" role="status"></p></div>
+  <div id="choose">
+    <h2 id="mirrorTitle">Seu avatar</h2>
+    <div id="tabs" role="tablist" aria-labelledby="mirrorTitle"></div>
+    <div id="panels"></div>
+    <div id="ends"><button id="luck" class="quiet" type="button">Sortear</button><button id="undo" class="quiet" type="button">Desfazer</button><button id="done" type="button">Concluir</button></div>
+  </div>
 </section>
 
 <section id="reveal" hidden>
