@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Duelo em Umbravale</title>
+<meta name="theme-color" content="#1d1236">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="preload" href="/titulo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/texto.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/texto-forte.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="loading">
+<div id="plates" aria-label="Magos na partida"></div>
+<main id="stage"><canvas id="game"></canvas>
+  <div id="banner" role="status" hidden><strong></strong><span></span></div>
+</main>
+<div id="toast" role="status"></div>
+<div id="skills" hidden>
+  <button data-k="fire" tabindex="-1"><b>Feitiço</b><kbd>Clique</kbd></button>
+  <button data-k="rune" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5 4 5-4 5-4-5z" fill-rule="evenodd"/></svg><b>Runa</b><kbd>E</kbd><i></i></button>
+  <button data-k="dash" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4l8 8-8 8h4l8-8-8-8zM12 4l8 8-8 8h3l8-8-8-8z"/></svg><b>Impulso</b><kbd>Espaço</kbd><i></i></button>
+  <button data-k="grand" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="grandIcon" d=""/></svg><b id="grandName">Grande feitiço</b><kbd>Q</kbd></button>
+</div>
+<div id="tools">
+  <button id="mute" type="button" aria-label="Som" aria-expanded="false" aria-controls="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 9q3 3 0 6M18.5 6q6 6 0 12"/></svg></button>
+  <div id="sound" hidden>
+    <label for="volM">Música</label><input id="volM" type="range" min="0" max="100">
+    <label for="volE">Efeitos</label><input id="volE" type="range" min="0" max="100">
+    <button id="silence" type="button">Silenciar tudo</button>
+  </div>
+  <button id="full" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6"/></svg><span>Tela cheia</span></button>
+</div>
+
+<section id="lobby">
+  <div class="intro">
+    <h1>Duelo em Umbravale</h1>
+    <p id="pitch">A academia de magia dentro de um relógio parado. Seis magos entram no salão, um sai.</p>
+    <form id="join">
+      <label for="name">Seu nome de mago</label>
+      <div><input id="name" maxlength="14" autocomplete="off" required><button>Entrar no salão</button></div>
+    </form>
+    <div id="room" hidden>
+      <div id="share"><img id="qr" alt="Código QR com o endereço do jogo"><p>Quem está na mesma rede entra por este endereço:<b id="address"></b></p></div>
+      <div id="hostbar">
+        <button id="start">Começar duelo</button>
+        <button id="botAdd" class="quiet">Adicionar autômato</button>
+        <button id="botDel" class="quiet">Remover autômato</button>
+      </div>
+      <p id="waiting"></p>
+    </div>
+    <p id="error" role="alert"></p>
+  </div>
+  <ol id="seats"></ol>
+  <details id="help"><summary>Como jogar</summary>
+    <div>
+      <p class="mouse"><kbd>WASD</kbd> anda, o mouse mira e o clique lança feitiços. <kbd>E</kbd> ou botão direito deixa uma runa que explode em 1,5 segundo e também machuca você. <kbd>Espaço</kbd> dá um impulso que atravessa golpes. <kbd>Q</kbd> lança o grande feitiço da sua casa, uma única vez por partida. <kbd>F</kbd> abre em tela cheia e <kbd>M</kbd> silencia tudo.</p>
+      <p class="finger">Arraste o dedo no lado esquerdo para andar. No lado direito, segure para atirar no rival mais próximo ou arraste para mirar você mesmo. Runa deixa uma explosão de 1,5 segundo que também machuca você, Impulso atravessa golpes, e o botão dourado lança o grande feitiço da sua casa, uma única vez por partida.</p>
+      <p class="finger">Dá para jogar com o celular em pé ou deitado. Deitado, você enxerga mais do salão. Os sinais na borda da tela apontam para os rivais.</p>
+      <p>O mapa é sorteado a cada partida. Quebre as pilhas de livros para achar familiares e objetos. Depois de 90 segundos o salão começa a desabar pelas bordas.</p>
+      <ul id="codex"></ul>
+    </div>
+  </details>
+</section>
+
+<section id="reveal" hidden>
+  <div id="dial"><div id="needle"></div></div>
+  <div id="verdict"><h2></h2><p class="pass"></p><p class="grand"></p></div>
+</section>
+<section id="results" hidden><h2></h2><table><thead><tr><th>Mago</th><th>Eliminações</th><th>Dano</th></tr></thead><tbody></tbody></table><p>O salão reabre em instantes.</p></section>
+<script type="module" src="/main.js"></script>
+</body>
+</html>

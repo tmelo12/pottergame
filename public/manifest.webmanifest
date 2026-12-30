@@ -1,0 +1,13 @@
+{
+  "name": "Duelo em Umbravale",
+  "short_name": "Umbravale",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#1d1236",
+  "theme_color": "#1d1236",
+  "icons": [
+    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

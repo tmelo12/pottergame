@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../game.js';
+import { HOUSES } from '../public/shared.js';
+
+const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function arena(n = 2, seed = 1) {
+  const g = new Game(seeded(seed));
+  for (let i = 0; i < n; i++) g.add('J' + i);
+  g.start(); g.grid.fill(0); g.phase = 'play'; g.eventNext = 999; g.spawnNext = 999;
+  return g;
+}
+const run = (g, s) => { for (let i = 0; i < s * 60; i++) g.tick(1 / 60); };
+
+test('seis jogadores recebem casas diferentes e o sétimo é recusado', () => {
+  const g = arena(6);
+  assert.equal(new Set(g.players.map(p => p.house)).size, 6);
+  assert.equal(g.add('sete'), null);
+});
+test('feitiço causa dano e nunca fere quem lançou', () => {
+  const g = arena(); const [a, b] = g.players;
+  a.house = b.house = 'raiz'; a.shield = b.shield = 0;
+  Object.assign(a, { x: 300, y: 300 }); Object.assign(b, { x: 420, y: 300 });
+  g.setInput(a, { a: 0, f: true }); run(g, .35);
+  assert.ok(b.hp < b.maxHp); assert.equal(a.hp, a.maxHp);
+});
+test('cada grande feitiço funciona e só pode ser usado uma vez', () => {
+  for (const h of Object.keys(HOUSES)) {
+    const g = arena(); const [a, b] = g.players;
+    a.house = h; b.house = 'eclipse'; b.shield = 0; b.hp = b.maxHp = 1000;
+    Object.assign(a, { x: 500, y: 300 }); Object.assign(b, { x: 620, y: 300 });
+    g.pressKey(a, 'grand'); g.tick(1 / 60);
+    assert.equal(a.grand, false, h);
+    if (h === 'eclipse') assert.ok(b.fx.escuro && a.fx.veu);
+    run(g, 5);
+    if (h !== 'eclipse') assert.ok(b.hp < 1000, h);
+    g.events = []; g.pressKey(a, 'grand'); run(g, .2);
+    assert.ok(!g.events.some(e => e.k === 'grand'), h);
+  }
+});
+test('escudo devolve o feitiço', () => {
+  const g = arena(); const [a, b] = g.players;
+  a.house = b.house = 'raiz'; a.shield = 0; b.shield = 1;
+  Object.assign(a, { x: 300, y: 300 }); Object.assign(b, { x: 420, y: 300 });
+  g.setInput(a, { a: 0, f: true }); g.tick(1 / 60); g.setInput(a, { a: 0, f: false }); run(g, .8);
+  assert.equal(b.hp, b.maxHp); assert.ok(a.hp < a.maxHp);
+});
+test('familiares e itens aplicam seus efeitos', () => {
+  const g = arena(); const [a, b] = g.players; a.hp = 40;
+  g.collect(a, { type: 'sapo' }); assert.equal(a.hp, 70);
+  g.collect(a, { type: 'coruja' }); run(g, 1); assert.ok(a.hp > 72);
+  g.collect(a, { type: 'gralha' }); assert.ok(g.has(b, 'confuso'));
+  g.collect(a, { type: 'relogio' }); assert.ok(g.has(b, 'lento') && !g.has(a, 'lento'));
+  g.collect(a, { type: 'tinta' }); assert.ok(g.has(a, 'tinta'));
+});
+test('entrada inválida não corrompe a posição', () => {
+  const g = arena(); const [a] = g.players;
+  g.setInput(a, { dx: 'x', dy: null, a: Infinity, f: 1 }); run(g, .2);
+  assert.ok(Number.isFinite(a.x) && Number.isFinite(a.y));
+});

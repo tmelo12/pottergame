@@ -1,0 +1,247 @@
+// Trilha e efeitos sintetizados na hora pelo navegador. Composição própria, sem nenhum arquivo de áudio.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+
+// ---------- instrumentos ----------
+export class Synth {
+  constructor(ctx) {
+    this.ctx = ctx; this.strings = new Map();
+    this.white = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = this.white.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  env(out, t, vol, attack, dur) {
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + Math.max(dur, attack + .01)); g.connect(out); return g;
+  }
+  osc(out, t, type, f0, f1, dur, vol, attack = .004) {
+    const o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    o.connect(this.env(out, t, vol, attack, dur)); o.start(t); o.stop(t + dur + .03);
+  }
+  filter(type, f, q = .8) { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
+  hiss(out, t, dur, type, f0, f1, vol, { q = .8, attack = .004, mid = 0 } = {}) {
+    const s = this.ctx.createBufferSource(), f = this.filter(type, f0, q); s.buffer = this.white; s.loop = true;
+    f.frequency.setValueAtTime(f0, t); if (mid) f.frequency.exponentialRampToValueAtTime(mid, t + dur * .45); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    s.connect(f).connect(this.env(out, t, vol, attack, dur)); s.start(t, Math.random() * 1.5); s.stop(t + dur + .03);
+  }
+  // Som áspero (rosnado, grasnado, coaxo): a nota treme "rate" vezes por segundo.
+  rasp(out, t, type, f0, f1, dur, vol, rate, tone, q = 1.4) {
+    const am = this.ctx.createGain(), l = this.ctx.createOscillator(), depth = this.ctx.createGain(), f = this.filter('bandpass', tone, q);
+    am.gain.value = .5; depth.gain.value = .5; l.type = 'triangle'; l.frequency.value = rate; l.connect(depth).connect(am.gain); l.start(t); l.stop(t + dur + .03);
+    am.connect(f).connect(this.env(out, t, vol, .015, dur));
+    const o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); o.connect(am); o.start(t); o.stop(t + dur + .03);
+  }
+  bell(out, t, f, dur, vol) { for (const [r, v, d] of [[1, .6, 1], [2.76, .26, .55], [5.4, .12, .3], [.5, .2, 1.1]]) this.osc(out, t, 'sine', f * r, f * r, dur * d, vol * v, .002); }
+  // Corda dedilhada (Karplus-Strong), calculada uma vez por nota.
+  string(m) {
+    let s = this.strings.get(m);
+    if (!s) {
+      const sr = this.ctx.sampleRate, n = Math.max(2, Math.round(sr / hz(m) - .5)), len = Math.round(sr * (m < 50 ? 1.6 : 1.2)), buf = this.ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+      let p = 0, mean = 0, top = 1e-6; for (let i = 0; i < n; i++) { p = p * .5 + (Math.random() * 2 - 1) * .5; d[i] = p; mean += p / n; }
+      for (let i = 0; i < n; i++) d[i] -= mean;
+      const keep = m < 50 ? .995 : .997; for (let i = n; i < len; i++) d[i] = keep * .5 * (d[i - n] + d[Math.max(0, i - n - 1)]);
+      for (let i = 0; i < len; i++) top = Math.max(top, Math.abs(d[i])); for (let i = 0; i < len; i++) d[i] *= Math.min(1, (len - i) / 2400) / top;
+      this.strings.set(m, s = { buf, rate: hz(m) * (n + .5) / sr });
+    }
+    return s;
+  }
+  pluck(out, t, m, vol, pan = 0) {
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), { buf, rate } = this.string(m); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol;
+    if (pan && this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = pan; s.connect(g).connect(p).connect(out); } else s.connect(g).connect(out);
+    s.start(t);
+  }
+  held(out, t, dur, vol, attack) {
+    const g = this.ctx.createGain(); attack = Math.min(attack, dur * .5); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol, t + Math.max(attack, dur - .06)); g.gain.linearRampToValueAtTime(0, t + dur + .08); g.connect(out); return g;
+  }
+  flute(out, t, m, dur, vol) {
+    const f = hz(m), g = this.held(out, t, dur, vol, .05), vib = this.ctx.createOscillator(), amt = this.ctx.createGain();
+    vib.frequency.value = 5.2; amt.gain.setValueAtTime(0, t); amt.gain.linearRampToValueAtTime(f * .008, t + Math.min(.35, dur)); vib.connect(amt); vib.start(t); vib.stop(t + dur + .1);
+    for (const [type, k, v] of [['sine', 1, .8], ['triangle', 2, .13], ['sine', 3, .05]]) { const o = this.ctx.createOscillator(), a = this.ctx.createGain(); o.type = type; o.frequency.value = f * k; a.gain.value = v; amt.connect(o.frequency); o.connect(a).connect(g); o.start(t); o.stop(t + dur + .1); }
+    this.hiss(out, t, dur, 'bandpass', f * 2, f * 2, vol * .16, { q: 3, attack: .04 });
+  }
+  viola(out, t, m, dur, vol) {
+    const f = this.filter('lowpass', 700, 1.2), g = this.held(out, t, dur, vol, .06); f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(1700, t + Math.min(.3, dur)); f.connect(g);
+    for (const c of [-5, 5]) { const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = c; o.connect(f); o.start(t); o.stop(t + dur + .1); }
+  }
+  pad(out, t, notes, dur, vol) {
+    const f = this.filter('lowpass', 850, .5), g = this.held(out, t, dur, vol, dur * .35); f.connect(g);
+    for (const m of notes) for (const c of [-7, 7]) { const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = hz(m); o.detune.value = c; o.connect(f); o.start(t); o.stop(t + dur + .1); }
+  }
+  drum(out, t, vol, f = 88) { this.osc(out, t, 'sine', f * 1.8, f * .7, .26, vol, .002); this.hiss(out, t, .05, 'lowpass', 1400, 500, vol * .5); }
+  wood(out, t, f, vol) { this.osc(out, t, 'triangle', f, f * .82, .045, vol, .001); this.hiss(out, t, .02, 'bandpass', f * 1.6, f * 1.6, vol * .6, { q: 2, attack: .001 }); }
+}
+
+// ---------- trilha ----------
+// Compasso de sete tiques (2+2+3): o relógio de Umbravale perde um a cada volta.
+export const BAR = 7;
+const CHORD = { Gm: [43, 55, 58, 62], C: [36, 55, 60, 64], Bb: [46, 58, 62, 65], F: [41, 57, 60, 65], Dm: [38, 57, 62, 65], Eb: [39, 55, 58, 63], D: [38, 57, 62, 66] };
+const HARMONY = { A: ['Gm', 'Gm', 'C', 'Gm', 'Bb', 'F', 'C', 'Dm'], B: ['Eb', 'Bb', 'F', 'Gm', 'Eb', 'F', 'D', 'D'] };
+// Melodia: [tique, duração em tiques, nota], um item por compasso.
+export const TUNE = {
+  A: [[[0, 2, 74], [2, 2, 70], [4, 3, 72]], [[0, 2, 69], [2, 5, 67]], [[0, 2, 76], [2, 2, 72], [4, 3, 74]], [[0, 4, 70], [4, 1, 69], [5, 2, 67]],
+    [[0, 2, 74], [2, 2, 77], [4, 3, 74]], [[0, 2, 72], [2, 2, 69], [4, 3, 65]], [[0, 2, 67], [2, 2, 72], [4, 2, 76], [6, 1, 74]], [[0, 6, 74]]],
+  B: [[[0, 3, 79], [3, 1, 77], [4, 3, 75]], [[0, 3, 74], [3, 1, 75], [4, 3, 77]], [[0, 2, 72], [2, 2, 69], [4, 3, 72]], [[0, 5, 70], [5, 2, 69]],
+    [[0, 2, 70], [2, 2, 67], [4, 3, 70]], [[0, 2, 72], [2, 2, 69], [4, 3, 77]], [[0, 2, 78], [2, 2, 74], [4, 3, 69]], [[0, 6, 74]]],
+};
+const FORMS = ['AAB', 'ABAB', 'ABB', 'BAA'], ARPS = [[0, 2, 1, 3, 2, 1, 2], [0, 1, 2, 3, 1, 2, 3], [0, 3, 2, 1, 3, 2, 1]];
+const PACE = { lobby: .34, duelo: .205, queda: .178 }, TURN = Math.ceil(90 / (PACE.duelo * BAR)) * BAR, TURN_AT = TURN * PACE.duelo;
+export const paceOf = (mode, k) => (mode === 'lobby' ? PACE.lobby : k < TURN ? PACE.duelo : PACE.queda);
+export const timeOf = (mode, k) => (mode === 'lobby' || k <= TURN ? k * paceOf(mode, 0) : TURN_AT + (k - TURN) * PACE.queda);
+const stepAfter = (mode, c) => Math.max(0, mode === 'lobby' || c <= TURN_AT ? Math.ceil(c / paceOf(mode, 0)) : TURN + Math.ceil((c - TURN_AT) / PACE.queda));
+
+export function playStep(s, out, mode, k, t, level, seed) {
+  const bar = Math.floor(k / BAR), p = k % BAR, b = bar % 8, u = paceOf(mode, k), form = FORMS[seed % FORMS.length], part = form[Math.floor(bar / 8) % form.length];
+  const [low, ...tri] = CHORD[HARMONY[part][b]], tones = [...tri, tri[0] + 12], line = TUNE[part][b].filter(n => n[0] === p);
+  if (mode === 'lobby') {
+    if (p === 0) { s.pad(out, t, tri, BAR * u, .055); s.pluck(out, t, low, .34); }
+    if (p === 2 || p === 4 || (p === 6 && bar % 2)) s.pluck(out, t, tones[(p / 2 + bar) % 4], .2, p === 4 ? .35 : -.35);
+    if (p !== 6) s.wood(out, t, p ? 1500 : 1150, .03);
+    if (Math.floor(bar / 8) % 3 !== 1) for (const [, d, m] of line) s.flute(out, t, m, d * u * .95, .085);
+    return;
+  }
+  s.wood(out, t, p === 0 ? 1200 : p === 4 ? 1500 : 1900, p % 2 ? .035 : .075);
+  if (p === 0 || p === 2) s.pluck(out, t, low, .5); if (p === 4) s.pluck(out, t, low + 7, .42);
+  if (level >= 2 && p === 6) s.pluck(out, t, low + (b % 2 ? 5 : 10), .3);
+  s.pluck(out, t, tones[ARPS[seed % 3][p]], .17, p % 2 ? .4 : -.4);
+  if (level >= 1) {
+    if (p === 0) s.drum(out, t, .42); if (p === 4) s.drum(out, t, .3, 118); if (p === 2 && bar % 2) s.drum(out, t, .16, 118);
+    for (const [, d, m] of line) (part === 'A' ? s.flute(out, t, m, d * u * .92, .12) : s.viola(out, t, m, d * u * .95, .06));
+  }
+  if (level >= 2) { s.hiss(out, t, .045, 'highpass', 6500, 6500, p === 2 || p === 4 ? .07 : .032, { attack: .002 }); if (p === 0) s.pad(out, t, tri.map(m => m - 12), BAR * u, .07); }
+  if (level >= 3) {
+    if (p === 0) s.drum(out, t, .4, 58); if (bar % 4 === 3 && p >= 4) s.drum(out, t, .26 + p * .02, 150 - p * 8);
+    for (const [, d, m] of line) (part === 'A' ? s.viola(out, t, m, d * u * .9, .04) : s.flute(out, t, m, d * u * .9, .07));
+  }
+}
+
+// ---------- efeitos ----------
+const seq = (list, gap, f) => list.forEach((v, i) => f(v, i * gap, i));
+const CAST = {
+  brasa(s, o, t) { s.hiss(o, t, .2, 'lowpass', 3200, 500, .5); s.osc(o, t, 'sawtooth', 300, 120, .14, .13); },
+  mare(s, o, t) { s.osc(o, t, 'sine', 380, 860, .11, .34); s.hiss(o, t, .15, 'bandpass', 900, 1800, .3, { q: 2 }); },
+  raiz(s, o, t) { s.wood(o, t, 520, .4); s.osc(o, t, 'triangle', 250, 150, .13, .34); },
+  vento(s, o, t) { s.hiss(o, t, .2, 'bandpass', 1300, 5200, .62, { q: 1.6, attack: .03 }); },
+  eclipse(s, o, t) { s.osc(o, t, 'sawtooth', 420, 105, .18, .17); s.osc(o, t, 'sine', 210, 60, .2, .36); },
+  quartzo(s, o, t) { s.bell(o, t, 1480, .28, .32); s.osc(o, t, 'triangle', 900, 1500, .08, .15); },
+};
+const GRAND = {
+  brasa(s, o, t) { s.hiss(o, t, 1.5, 'lowpass', 300, 200, .8, { attack: .3, mid: 1800 }); seq([98, 131, 165, 196], .06, (f, d) => s.osc(o, t + d, 'sawtooth', f, f * 1.5, 1.1, .1, .1)); for (let i = 0; i < 14; i++) s.hiss(o, t + rnd(.1, 1.4), .03, 'highpass', 3000, 3000, rnd(.1, .3)); },
+  mare(s, o, t) { s.hiss(o, t, 1.9, 'lowpass', 250, 180, 1, { attack: .5, mid: 2600 }); s.osc(o, t, 'sine', 70, 42, 1.4, .55, .2); seq([392, 523, 659], .12, (f, d) => s.osc(o, t + d, 'sine', f, f * 1.12, .5, .1, .05)); },
+  raiz(s, o, t) { seq([50, 46, 43, 41, 38, 36], .1, (m, d) => s.pluck(o, t + d, m, .6)); s.rasp(o, t, 'sawtooth', 75, 130, 1.2, .8, 17, 420); s.hiss(o, t + .1, .9, 'bandpass', 500, 900, .4, { q: 3, attack: .2 }); },
+  vento(s, o, t) { for (const d of [0, .32, .64]) s.hiss(o, t + d, .75, 'bandpass', 420, 500, .75, { q: 3.5, attack: .2, mid: 1900 }); s.osc(o, t, 'triangle', 196, 392, 1.1, .16, .2); },
+  eclipse(s, o, t) { s.hiss(o, t, 1.1, 'highpass', 5000, 900, .4, { attack: .95 }); s.osc(o, t + .1, 'sine', 55, 41, 1.8, .7, .6); s.osc(o, t + .1, 'sawtooth', 110, 82, 1.6, .1, .6); s.osc(o, t + .1, 'sawtooth', 116, 87, 1.6, .1, .6); },
+  quartzo(s, o, t) { seq([74, 79, 81, 86, 91, 93, 98, 103], .055, (m, d) => s.bell(o, t + d, hz(m), 1.1, .26)); s.hiss(o, t + .4, .5, 'highpass', 5000, 8000, .22); },
+};
+const TAKE = {
+  coruja(s, o, t) { s.osc(o, t, 'sine', 430, 370, .17, .5, .04); s.osc(o, t + .24, 'sine', 445, 350, .34, .55, .05); },
+  dragao(s, o, t) { s.rasp(o, t, 'sawtooth', 105, 72, .5, 1.3, 27, 480); s.hiss(o, t + .32, .4, 'lowpass', 2400, 400, .55, { attack: .05 }); },
+  sapo(s, o, t) { for (const d of [0, .22]) s.rasp(o, t + d, 'square', 175, 135, .16, .8, 46, 720, 2); },
+  lesma(s, o, t) { s.osc(o, t, 'sine', 300, 120, .16, .4, .02); s.osc(o, t + .14, 'sine', 130, 290, .2, .4, .02); s.hiss(o, t, .3, 'lowpass', 700, 300, .5); },
+  gralha(s, o, t) { for (const d of [0, .23]) s.rasp(o, t + d, 'sawtooth', 900, 620, .18, 1, 62, 1550, 1.8); },
+  raposa(s, o, t) { for (const d of [0, .15]) { s.osc(o, t + d, 'triangle', 720, 1500, .05, .4); s.osc(o, t + d + .05, 'triangle', 1500, 820, .08, .4); } },
+  cha(s, o, t) { s.hiss(o, t, .42, 'bandpass', 800, 2300, .4, { q: 3, attack: .08 }); s.bell(o, t + .38, 2093, .5, .3); },
+  cometa(s, o, t) { s.hiss(o, t, .5, 'bandpass', 500, 5200, .6, { q: 1.5, attack: .2 }); seq([88, 91, 95], .08, (m, d) => s.bell(o, t + .2 + d, hz(m), .5, .22)); },
+  espelho(s, o, t) { s.bell(o, t, 1568, 1.1, .34); s.bell(o, t + .07, 2349, .9, .26); },
+  vela(s, o, t) { seq([62, 65, 69], .1, (m, d) => { s.hiss(o, t + d, .1, 'bandpass', 1500, 2600, .5); s.pluck(o, t + d, m, .45); }); },
+  relogio(s, o, t) { seq([0, .09, .22, .42, .74], 0, (d, _, i) => s.wood(o, t + d, 1900 - i * 220, .5)); s.bell(o, t + .78, 330, 1.3, .4); },
+  bolo(s, o, t) { s.osc(o, t, 'sine', 190, 560, .13, .45); s.osc(o, t + .13, 'sine', 560, 250, .11, .4); s.osc(o, t + .24, 'sine', 250, 700, .16, .35); },
+  tinta(s, o, t) { s.hiss(o, t, .28, 'lowpass', 1500, 180, .8); s.osc(o, t, 'sine', 260, 60, .24, .5); },
+  geleia(s, o, t) { s.osc(o, t, 'sine', 130, 330, .17, .5, .02); s.osc(o, t + .14, 'sine', 110, 280, .2, .45, .02); },
+};
+const BEGIN = {
+  nevoa(s, o, t) { s.hiss(o, t, 2.4, 'lowpass', 250, 250, .7, { attack: .9, mid: 700 }); },
+  gelo(s, o, t) { for (let i = 0; i < 9; i++) s.bell(o, t + i * .07, rnd(1900, 4200), .5, .13); s.hiss(o, t, .8, 'highpass', 7000, 4000, .14, { attack: .2 }); },
+  ponteiro(s, o, t) { for (let i = 0; i < 7; i++) { s.wood(o, t + i * .11, 420 + (i % 2) * 130, .5); s.hiss(o, t + i * .11, .06, 'bandpass', 1100, 700, .4, { q: 4 }); } s.osc(o, t, 'sawtooth', 65, 98, .9, .13, .1); },
+  estrelas(s, o, t) { seq([98, 95, 91, 88, 86, 83, 79], .07, (m, d) => s.bell(o, t + d, hz(m), .7, .2)); },
+  cha(s, o, t) { for (const d of [0, .16, .32]) s.bell(o, t + d, 1865, .5, .3); },
+  troca() {},
+};
+export const FX = {
+  ui: (s, o, t) => { s.pluck(o, t, 79, .22); s.wood(o, t, 1300, .1); },
+  join: (s, o, t) => seq([67, 74], .09, (m, d) => s.pluck(o, t + d, m, .5)),
+  leave: (s, o, t) => seq([70, 62], .09, (m, d) => s.pluck(o, t + d, m, .4)),
+  tick: (s, o, t) => s.wood(o, t, 1900, .4),
+  house: (s, o, t, e) => { const b = { brasa: 62, mare: 60, raiz: 55, vento: 67, eclipse: 58, quartzo: 69 }[e.h] ?? 60; seq([0, 7, 12, 16], .07, (d, at) => s.pluck(o, t + at, b + d, .5)); s.bell(o, t + .28, hz(b + 24), 1.5, .22); s.drum(o, t, .6); },
+  go: (s, o, t) => { s.drum(o, t, .9, 70); s.hiss(o, t, .5, 'highpass', 3000, 7000, .25); seq([43, 50, 55, 62, 67], .025, (m, d) => s.pluck(o, t + d, m, .42)); },
+  fire: (s, o, t, e) => (CAST[e.h] ?? CAST.raiz)(s, o, t),
+  hit: (s, o, t, e) => { s.osc(o, t, 'sine', 190, 65, .13, e.mine ? .75 : .45); s.hiss(o, t, .07, 'lowpass', 1800, 500, e.mine ? .6 : .35); if (e.mine) s.osc(o, t, 'square', 130, 80, .1, .14); },
+  puff: (s, o, t) => s.hiss(o, t, .06, 'bandpass', 1400, 600, .3),
+  crack: (s, o, t) => { s.wood(o, t, rnd(300, 380), .4); s.hiss(o, t, .05, 'bandpass', 1100, 700, .35); },
+  crate: (s, o, t) => { s.hiss(o, t, .08, 'bandpass', 1500, 500, .7); s.osc(o, t, 'triangle', 170, 70, .13, .4); for (let i = 0; i < 6; i++) s.hiss(o, t + .04 + i * rnd(.025, .045), .035, 'highpass', rnd(2200, 4200), 2500, rnd(.1, .22)); },
+  boom: (s, o, t, e) => {
+    if (e.kind === 'raiz') { s.rasp(o, t, 'sawtooth', 70, 150, .4, 1, 22, 420); s.hiss(o, t, .35, 'lowpass', 900, 200, .7); s.osc(o, t, 'sine', 95, 45, .3, .5); }
+    else if (e.kind === 'estrela') { s.bell(o, t, 1320, .7, .3); s.bell(o, t + .02, 1976, .5, .2); s.hiss(o, t, .25, 'bandpass', 2400, 600, .5); s.osc(o, t, 'sine', 140, 50, .22, .45); }
+    else { const k = e.kind === 'runa' ? 1 : .7; s.hiss(o, t, .65 * k, 'lowpass', 1700, 110, 1 * k); s.osc(o, t, 'sine', 125, 32, .55 * k, .95 * k, .003); s.hiss(o, t, .05, 'highpass', 2500, 2500, .35 * k); }
+  },
+  rune: (s, o, t) => { s.osc(o, t, 'sine', 220, 440, .22, .36, .02); s.bell(o, t + .08, 880, .5, .14); },
+  dash: (s, o, t) => s.hiss(o, t, .2, 'bandpass', 700, 800, .7, { q: 1.6, attack: .03, mid: 3400 }),
+  shield: (s, o, t) => { s.bell(o, t, 1760, .7, .36); s.hiss(o, t, .08, 'highpass', 5000, 5000, .22); },
+  hex: (s, o, t) => { TAKE.gralha(s, o, t); s.osc(o, t + .1, 'triangle', 600, 180, .5, .22); },
+  take: (s, o, t, e) => { TAKE[e.type]?.(s, o, t); if (e.mine && !['tinta', 'geleia'].includes(e.type)) seq([79, 86], .07, (m, d) => s.pluck(o, t + d, m, .22)); },
+  ko: (s, o, t, e) => { s.hiss(o, t, .45, 'lowpass', 1400, 150, .6); seq([67, 62, 58, 50], .1, (m, d) => s.pluck(o, t + d, m, .55)); s.bell(o, t, e.mine ? 98 : 196, e.mine ? 2.4 : 1, e.mine ? .7 : .28); },
+  grand: (s, o, t, e) => { s.drum(o, t, .8, 62); (GRAND[e.h] ?? GRAND.raiz)(s, o, t); },
+  warn: (s, o, t) => { for (const d of [0, .55]) s.bell(o, t + d, 294, 1.5, .6); },
+  begin: (s, o, t, e) => BEGIN[e.type]?.(s, o, t),
+  swap: (s, o, t) => { s.osc(o, t, 'sine', 260, 1700, .32, .34, .03); s.osc(o, t + .1, 'sine', 1700, 260, .36, .3, .03); s.hiss(o, t, .4, 'bandpass', 600, 700, .45, { q: 2, attack: .1, mid: 4000 }); },
+  collapse: (s, o, t) => { s.hiss(o, t, 2.6, 'lowpass', 90, 90, 1.4, { attack: .4, mid: 260 }); s.osc(o, t, 'sine', 48, 34, 2.2, .75, .3); s.bell(o, t, 147, 2.6, .45); },
+  heart: (s, o, t) => { s.osc(o, t, 'sine', 72, 44, .13, .75); s.osc(o, t + .2, 'sine', 64, 40, .15, .6); },
+  step: (s, o, t, e) => (e.theme === 'terraco' ? s.hiss(o, t, .06, 'highpass', 2600, 3400, .2) : s.hiss(o, t, .045, 'lowpass', 750, 300, .42)),
+  win: (s, o, t) => { seq([55, 62, 67, 71, 74, 79], .11, (m, d) => { s.pluck(o, t + d, m, .5); s.pluck(o, t + d, m + 12, .22); }); seq([[74, .3], [79, .3], [83, 1.3]], .33, ([m, d], at) => s.flute(o, t + .1 + at, m, d, .17)); s.pad(o, t + .75, [55, 59, 62, 67], 2, .14); s.drum(o, t, .7); s.drum(o, t + .76, .8, 64); s.bell(o, t + .78, 1568, 1.8, .24); },
+  lose: (s, o, t) => { seq([[70, .4], [67, .4], [63, .4], [62, 1.4]], .42, ([m, d], at) => s.viola(o, t + at, m, d, .12)); s.pad(o, t, [43, 50, 55], 2.8, .15); s.bell(o, t + 1.26, 147, 2.4, .5); },
+};
+
+// ---------- mesa de som ----------
+export function wire(ctx) {
+  const lim = ctx.createDynamicsCompressor(), mus = ctx.createGain(), fx = ctx.createGain(), duck = ctx.createGain(), tone = ctx.createBiquadFilter(), room = ctx.createConvolver(), wm = ctx.createGain(), wf = ctx.createGain();
+  lim.threshold.value = -10; lim.knee.value = 8; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .18; lim.connect(ctx.destination);
+  tone.type = 'lowpass'; tone.frequency.value = 18000; tone.Q.value = .5; wm.gain.value = .3; wf.gain.value = .2;
+  const n = Math.round(ctx.sampleRate * 1.3), ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; } room.buffer = ir;
+  mus.connect(tone).connect(duck).connect(lim); fx.connect(lim); duck.connect(wm).connect(room); fx.connect(wf).connect(room); room.connect(lim);
+  return { mus, fx, duck, tone };
+}
+export const volume = { musica: .6, efeitos: .8, mudo: false };
+try { Object.assign(volume, JSON.parse(localStorage.som ?? '{}')); } catch { /* preferências ilegíveis: usa o padrão */ }
+let ctx = null, syn, rig, track = null;
+const ear = { x: 800, y: 480 }, last = {}, GAP = { fire: .035, hit: .03, puff: .06, crack: .05, crate: .04, boom: .04, step: .1, ui: .05 };
+export const gains = v => ({ mus: v.mudo ? 0 : v.musica ** 1.6 * 1.15, fx: v.mudo ? 0 : v.efeitos ** 1.6 * 1.05 });
+function apply() { if (ctx) { const g = gains(volume); rig.mus.gain.setTargetAtTime(g.mus, ctx.currentTime, .04); rig.fx.gain.setTargetAtTime(g.fx, ctx.currentTime, .04); } }
+export function setVolume(k, v) { volume[k] = v; localStorage.som = JSON.stringify(volume); apply(); }
+// O navegador só libera som depois de um toque ou clique.
+export function unlock() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!ctx) { ctx = new AC({ latencyHint: 'interactive' }); rig = wire(ctx); syn = new Synth(ctx); const g = gains(volume); rig.mus.gain.value = g.mus; rig.fx.gain.value = g.fx; setInterval(pump, 60); }
+  if (ctx.state !== 'running' && !document.hidden) ctx.resume();
+}
+document.addEventListener('visibilitychange', () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); });
+const ready = () => ctx?.state === 'running' && !volume.mudo;
+export const listen = (x, y) => { ear.x = x; ear.y = y; };
+export function play(kind, e = {}) {
+  if (!ready() || !FX[kind]) return;
+  const now = ctx.currentTime; if (now - (last[kind] ?? -9) < (GAP[kind] ?? 0)) return; last[kind] = now;
+  // Mais longe do seu mago soa mais baixo, e o lado acompanha a posição.
+  const g = ctx.createGain(), away = e.mine || e.x === undefined ? 0 : Math.hypot(e.x - ear.x, e.y - ear.y); g.gain.value = e.mine || e.x === undefined ? 1 : clamp(1 - away / 1250, .16, .85);
+  if (away && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp((e.x - ear.x) / 800, -.75, .75); g.connect(p).connect(rig.fx); } else g.connect(rig.fx);
+  FX[kind](syn, g, now + .005, e);
+  if (['grand', 'ko', 'win', 'lose', 'collapse'].includes(kind)) { const d = rig.duck.gain; d.cancelScheduledValues(now); d.setTargetAtTime(.45, now, .03); d.setTargetAtTime(1, now + (kind === 'ko' ? .5 : 1.1), .3); }
+}
+// Abafa a música na névoa e no escuro.
+export function mood(f) { if (ctx) rig.tone.frequency.setTargetAtTime(f, ctx.currentTime, .25); }
+export function music(mode, clock, seed = 0) {
+  if (track?.mode === mode) { track.clock = clock; return; }
+  if (track?.bus) { const b = track.bus; b.gain.cancelScheduledValues(ctx.currentTime); b.gain.setTargetAtTime(0, ctx.currentTime, .3); setTimeout(() => b.disconnect(), 2500); }
+  track = mode ? { mode, clock, seed, level: 0 } : null;
+}
+export function intensity(n) { if (track) track.level = n; }
+export const status = () => ({ estado: ctx?.state, modo: track?.mode ?? null, passo: track?.next, nivel: track?.level, relogio: track?.base === undefined ? null : ctx.currentTime - track.base + (ctx.outputLatency || ctx.baseLatency || 0) });
+// Agenda as notas pelo relógio do servidor: aparelhos na mesma sala tocam juntos.
+function pump() {
+  if (!track || ctx.state !== 'running') return;
+  const c = track.clock(); if (c == null) return;
+  if (!track.bus) { track.bus = ctx.createGain(); track.bus.gain.setValueAtTime(0, ctx.currentTime); track.bus.gain.linearRampToValueAtTime(1, ctx.currentTime + (track.mode === 'lobby' ? 1.5 : .05)); track.bus.connect(rig.mus); }
+  const now = ctx.currentTime, base = now - c - (ctx.outputLatency || ctx.baseLatency || 0);
+  track.base = track.base === undefined || Math.abs(base - track.base) > .08 ? base : track.base + (base - track.base) * .05;
+  const at = k => timeOf(track.mode, k) + track.base;
+  if (track.next === undefined || at(track.next) < now - .05 || at(track.next) > now + 1.2) track.next = stepAfter(track.mode, now - track.base);
+  for (; at(track.next) < now + .3; track.next++) if (at(track.next) >= now) playStep(syn, track.bus, track.mode, track.next, at(track.next), track.level, track.seed);
+}
