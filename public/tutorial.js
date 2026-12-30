@@ -241,7 +241,13 @@ $('#still').onclick = () => { paused = !paused; label(); wake(); };
 
 const go = (sel, focus) => { $(sel).scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }); $(focus)?.focus({ preventScroll: true }); };
 $('#learn').onclick = () => go('#guide', '#guideTitle');
-$('#back').onclick = () => go('#front', $('#join').hidden ? '#learn' : '#name');
+$('#back').onclick = $('#top').onclick = () => go('#front', $('#join').hidden ? '#learn' : '#name');
+// No meio do tutorial, um botão flutuante leva de volta ao salão. Ele some no último passo, onde já há um.
+const lobby = $('#lobby'), guide = $('#guide');
+let near = false;
+const float = () => document.body.classList.toggle('inguide', lobby.scrollTop > guide.offsetTop + 120 && !near);
+lobby.addEventListener('scroll', float, { passive: true });
+new IntersectionObserver(([e]) => { near = e.isIntersecting; float(); }, { root: lobby }).observe($('#back'));
 
 const el = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
 const picture = (w, h, draw) => { const e = el('canvas'); e.width = w * 2; e.height = h * 2; const c = e.getContext('2d'); c.scale(2, 2); draw(c); return e; };

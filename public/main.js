@@ -122,7 +122,7 @@ function onRoom(was) {
   const reopened = lobby && $('#lobby').hidden;
   $('#lobby').hidden = !lobby; if (reopened) $('#lobby').scrollTop = 0;
   body.classList.toggle('inlobby', lobby); body.classList.toggle('playing', phase === 'play');
-  $('#back').textContent = room ? 'Voltar ao salão' : 'Entrar no salão';
+  $('#back').textContent = $('#top span').textContent = room ? 'Voltar ao salão' : 'Entrar no salão';
   $('#join').hidden = !!room; $('#room').hidden = !room; $('#pitch').hidden = !!room;
   $('#skills').hidden = !(phase === 'play' && mine?.inMatch);
   $('#results').hidden = phase !== 'over'; $('#reveal').hidden = phase !== 'reveal';
