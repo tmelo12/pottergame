@@ -36,7 +36,7 @@ O tutorial "Como jogar" fica na tela principal, em oito passos com imagens anima
 | | Computador | Celular |
 |---|---|---|
 | Andar | `W` `A` `S` `D` ou setas | Polegar esquerdo |
-| Atirar | O mouse mira, com uma linha de mira no chão; o clique atira, e segurar continua atirando | Polegar direito: toque rápido atira no rival mais próximo; segurar parado continua atirando; arrastar mostra a linha de mira e o feitiço sai ao soltar (volte ao centro para cancelar) |
+| Atirar | O mouse mira, com uma linha de mira no chão; o clique atira, e segurar continua atirando | Polegar direito: toque rápido atira no rival mais próximo; segurar parado continua atirando nele; segurar e arrastar atira sem parar para onde a linha de mira aponta (volte ao centro para parar) |
 | Impulso | `Espaço` ou `Shift` | Botão Impulso |
 | Runa | `E` ou botão direito | Botão Runa |
 | Grande feitiço, um por partida | `Q` | Botão dourado |

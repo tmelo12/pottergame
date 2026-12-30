@@ -357,7 +357,7 @@ const name = id => room?.players.find(p => p.id === id)?.name ?? '';
 const early = { dash: [], fire: [] }, soon = k => { early[k] = early[k].filter(t => performance.now() - t < 1000); return early[k]; };
 const spells = new Spells(), ahead = new Ahead(
   p => { soon('dash').push(performance.now()); play('dash', { x: p.x, y: p.y, mine: true }); hall.event({ k: 'dash', x: p.x, y: p.y }); },
-  (p, c) => { soon('fire').push(performance.now()); play('fire', { h: p.house, x: p.x, y: p.y, mine: true }); spells.cast(p, c); });
+  (p, c) => { soon('fire').push(performance.now()); play('fire', { h: p.house, x: p.x, y: p.y, mine: true }); spells.cast(p, c); if (stick.aim) stick.aim.shot = true; });
 function onEvent(e) {
   if (e.k === 'quit') { play('leave'); hall.event({ ...e, k: 'ko' }); toast(`${e.name} saiu da sala`); return; }
   if (e.k === 'go') { begin(); return; }
@@ -375,9 +375,10 @@ function onEvent(e) {
 // ---------- controles ----------
 const keys = new Set(), stick = { move: null, aim: null };
 let mouse = null, firing = false, aim = 0;
-// Celular: arrastar além de AIM_ON começa a mirar; voltar para dentro de AIM_OFF cancela o tiro. HOLD: segurar
-// parado por esse tempo (ms) passa a atirar sozinho no rival mais próximo. TAP: toque rápido, um tiro automático.
-const AIM_ON = .35, AIM_OFF = .25, HOLD = 280, TAP = 220;
+// Celular: enquanto o polegar direito segura, os feitiços saem sozinhos. Arrastado além de AIM_ON, ele aponta a direção, e o
+// primeiro sai em SETTLE ms, tempo de o dedo acertar o rumo. Parado por HOLD ms, atira no rival mais próximo. Voltar para
+// dentro de AIM_OFF para de atirar. Um toque mais curto do que isso vale um tiro só, ao soltar.
+const AIM_ON = .35, AIM_OFF = .25, SETTLE = 90, HOLD = 280;
 const cam = { x: W / 2, y: H / 2, s: 0, id: null };
 let view = hall.view, watch = 0;
 function letGo() { keys.clear(); firing = false; stick.move = stick.aim = null; }
@@ -401,7 +402,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch') {
     e.preventDefault();
     const k = e.clientX < innerWidth * .45 ? 'move' : 'aim';
-    stick[k] ??= { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, t0: performance.now(), moved: false };
+    stick[k] ??= { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, t0: performance.now(), moved: 0, shot: false };
   } else if (e.button === 0) { firing = true; steer(); } else if (e.button === 2) steer('rune');
 });
 addEventListener('pointermove', e => {
@@ -411,21 +412,18 @@ addEventListener('pointermove', e => {
     // A base acompanha o dedo, assim inverter a direção é imediato.
     if (d > far) { s.ox += dx * (1 - far / d); s.oy += dy * (1 - far / d); dx = e.clientX - s.ox; dy = e.clientY - s.oy; }
     s.x = dx / REACH; s.y = dy / REACH;
-    const l = Math.hypot(s.x, s.y); if (l > AIM_ON) s.moved = true;
-    s.cancel = s.moved && l < AIM_OFF;
+    const l = Math.hypot(s.x, s.y); if (l > AIM_ON) s.moved ||= performance.now();   // quando começou a arrastar
+    s.cancel = !!s.moved && l < AIM_OFF;
     if (performance.now() - sentAt > 18) steer();
   }
 });
-// Mira de arrastar e soltar: o feitiço sai quando o dedo solta, na direção da linha de mira.
+// Soltou o polegar direito: se nenhum feitiço saiu neste toque, sai um agora. Assim, nenhum toque se perde na recarga.
 function release(e) {
   for (const k in stick) if (stick[k]?.id === e.pointerId) {
     const s = stick[k]; stick[k] = null;
-    if (k !== 'aim' || !playing()) continue;
-    if (s.moved && !s.cancel) shoot(Math.atan2(s.y, s.x));
-    else if (!s.moved && performance.now() - s.t0 < TAP) {
-      const S = snaps.at(-1), q = S?.p.find(q => q.id === me && q.al);
-      if (q) shoot(autoAim(S, { ...q, ...ahead.spot(performance.now()) }) ?? aim);
-    }
+    if (k !== 'aim' || !playing() || s.shot || s.cancel) continue;
+    const S = snaps.at(-1), q = S?.p.find(q => q.id === me && q.al);
+    if (q) shoot(s.moved ? Math.atan2(s.y, s.x) : autoAim(S, { ...q, ...ahead.spot(performance.now()) }) ?? aim);
   }
   if (e.pointerType !== 'touch' && e.button !== 2) firing = false;
   steer();
@@ -466,9 +464,9 @@ function steer(k) {
     dx = x * v; dy = y * v;
   }
   if (k === 'shot') { /* aim já é a direção do tiro */ } else if (touch) {
-    // Arrastando, só mira: o tiro sai ao soltar (release). Parado, atira sozinho enquanto segurar.
+    // Segurando, atira sozinho: arrastado, para onde o dedo aponta; parado, no rival mais próximo.
     const s = stick.aim;
-    if (s?.moved) { if (!s.cancel) aim = Math.atan2(s.y, s.x); }
+    if (s?.moved) { if (!s.cancel) { aim = Math.atan2(s.y, s.x); f = performance.now() - s.moved > SETTLE; } }
     else if (s && performance.now() - s.t0 > HOLD) { aim = autoAim(S, p) ?? aim; f = true; }
     else if (!s && (dx || dy)) aim = Math.atan2(dy, dx);
   } else if (mouse) aim = point(p);
@@ -573,7 +571,7 @@ function frame(now) {
   if (S && live()) { markers(S, r); if (touch) sticks(S, r); }
 }
 
-// Linha de mira: no celular enquanto o polegar direito mira (mais fraca quando ele atira sozinho);
+// Linha de mira: no celular enquanto o polegar direito mira (mais fraca quando a mira é automática);
 // no computador, sempre que o mouse está sobre o jogo, mais forte com o botão apertado.
 function guide(S) {
   const p = playing() && S?.p.find(q => q.id === me && q.al);
