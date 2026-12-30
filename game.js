@@ -140,7 +140,7 @@ export class Game {
     if (this.mode === 'times') for (const [p, t] of this.teamPlan().plan) p.team = t;
     this.reset();
     this.buildMap();
-    const houses = this.shuffle(Object.keys(HOUSES)), spawns = this.shuffle(this.spawns);
+    const houses = this.shuffle(Object.keys(HOUSES)), spawns = this.spread(this.shuffle(this.spawns));
     this.players.forEach((p, i) => {
       const { x, y } = spawns[i], house = houses[i], maxHp = house === 'raiz' ? 115 : 100;
       Object.assign(p, { house, x, y, vx: 0, vy: 0, kx: 0, ky: 0, a: Math.atan2(CY - y, CX - x), hp: maxHp, maxHp,
@@ -152,6 +152,20 @@ export class Game {
     this.phaseEnd = this.time + 6;
     this.result = null;
     return true;
+  }
+
+  // Cada um nasce o mais longe possível dos rivais: compara as combinações de lugares e, no empate, vale o sorteio.
+  spread(spots) {
+    let best = spots, top = -1;
+    const seat = (taken, near) => {
+      if (near <= top) return;
+      const p = this.players[taken.length];
+      if (!p) { best = taken; top = near; return; }
+      for (const s of spots) if (!taken.includes(s))
+        seat([...taken, s], Math.min(near, ...taken.map((t, i) => (this.rival(this.players[i], p) ? s.far?.[t.i] ?? 0 : Infinity))));
+    };
+    seat([], Infinity);
+    return best;
   }
 
   buildMap() {

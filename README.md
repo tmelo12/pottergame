@@ -53,7 +53,7 @@ O tutorial "Como jogar" fica na tela principal, em oito passos com imagens anima
 ## O que muda a cada partida
 
 - **Casa:** o sorteio dá a cada mago uma de seis casas, com uma vantagem e um grande feitiço próprios.
-- **Salão:** paredes, livros e ambiente são sorteados.
+- **Salão:** paredes, livros e ambiente são sorteados. Cada mago nasce num canto próprio, longe dos rivais, com barreiras entre vizinhos e entradas livres para o centro.
 - **Familiares:** coruja, dragãozinho, sapo, lesma lunar, gralha e raposa aparecem nos livros. Eles curam, fortalecem ou atrapalham os rivais.
 - **Objetos:** alguns ajudam, como o chá e o espelho. Outros atrapalham, como a tinta viva e a geleia sonolenta.
 - **Salão vivo:** névoa, chão encerado, estrelas cadentes e outros eventos mudam as regras para todos por alguns segundos.
