@@ -22,7 +22,7 @@ kbd{font:700 .85em Texto;background:var(--deep);border-bottom:2px solid #120a26;
 .plate.me .n{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--brass);text-decoration-thickness:2px}
 .plate .star{color:var(--brass)}
 .plate .bar{grid-column:2/4;height:9px;background:#0f0820;border-radius:2px;overflow:hidden}
-.plate .bar i{display:block;height:100%;transition:width .12s}
+.plate .bar i{display:block;height:100%;transform-origin:left;transition:transform .12s}
 .plate.low .bar{outline:2px solid #ff5a5a}
 .plate.dead{opacity:.38}.plate.dead .n{text-decoration:line-through}
 
@@ -119,7 +119,7 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 .touch #stage{position:fixed;inset:0}
 .touch #plates{position:fixed;inset:0 0 auto;z-index:2;gap:2px 10px;padding:calc(6px + var(--st)) calc(112px + var(--sr)) 6px calc(12px + var(--sl));background:linear-gradient(#1d1236e6,#1d123600);pointer-events:none}
 .touch .plate{font-size:14px;grid-template-columns:20px 1fr auto;gap:0 6px}
-.touch .plate svg{width:20px;height:20px}.touch .plate .bar{height:7px}
+.touch .plate svg{width:20px;height:20px}.touch .plate .bar{height:7px}.touch .plate .bar i{transition:none}.touch #skills i{will-change:transform}
 .touch #skills{position:fixed;right:var(--sr);bottom:var(--sb);width:0;height:0;padding:0;z-index:2;display:block}
 .touch #skills button{position:absolute;width:60px;height:60px;padding:0;border-radius:50%;flex-direction:column;justify-content:center;gap:0;font-size:12px;line-height:1.1;box-shadow:0 0 0 2px #17102b}
 .touch #skills button:active{transform:scale(.92)}

@@ -1,11 +1,11 @@
 import { W, H, CELL, COLS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, THEMES } from './shared.js';
 import * as art from './art.js';
-import { Stage, REACH, calm, clamp, ell, fog, pad } from './stage.js';
+import { Stage, REACH, calm, clamp, fog, pad } from './stage.js';
 import * as som from './audio.js';
 const { play, unlock } = som;
 
 const $ = s => document.querySelector(s), body = document.body, root = document.documentElement;
-const cv = $('#game'), c = cv.getContext('2d'), SKY = 56;   // SKY: folga acima do salão para nomes e chapéus
+const cv = $('#game'), c = cv.getContext('2d', { alpha: false }), SKY = 56;   // SKY: folga acima do salão para nomes e chapéus
 let ws, me = 0, token = sessionStorage.token, myName = '', room = null, snaps = [], urls = [];
 let shake = 0, full = false, retry = 0, seed = 0, heard = { heart: 0 }, lobbyAt = 0, beats = [], touch = matchMedia('(pointer:coarse)').matches, hudTop = 0;
 const hall = new Stage(c, id => (id === me ? 'Você' : name(id)), () => play('step', { theme: hall.theme }));
@@ -176,6 +176,11 @@ function reveal(mine) {
 let toastT;
 function toast(s, ms = 2600) { $('#toast').textContent = s; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), ms); }
 
+// Escreve na página só o que mudou: cada escrita faz o navegador recalcular a tela.
+const written = new WeakMap();
+function put(e, key, value, write) { const w = written.get(e) ?? {}; if (w[key] === value) return; w[key] = value; written.set(e, w); write(e, value); }
+const text = (e, v) => put(e, 'text', v, () => { e.textContent = v; });
+const bars = Object.fromEntries(['rune', 'dash', 'grand'].map(k => [k, $(`#skills [data-k=${k}]`)]));
 const plates = new Map();
 function hud(s) {
   if (!room || room.phase === 'lobby') return;
@@ -184,28 +189,27 @@ function hud(s) {
     box.replaceChildren(); plates.clear();
     for (const p of s.p) {
       const d = el('div'); d.className = 'plate' + (p.id === me ? ' me' : ''); d.innerHTML = svg(p.h) + '<span class="n"></span><span class="star">★</span><div class="bar"><i></i></div>';
-      d.querySelector('.n').textContent = name(p.id); d.querySelector('i').style.background = HOUSES[p.h].color;
-      plates.set(p.id, d); box.append(d);
+      d.querySelector('.n').textContent = name(p.id); d.life = d.querySelector('i'); d.life.style.background = HOUSES[p.h].color;
+      d.star = d.querySelector('.star'); d.star.title = 'Grande feitiço disponível'; plates.set(p.id, d); box.append(d);
     }
   }
   for (const p of s.p) {
     const d = plates.get(p.id);
-    d.classList.toggle('dead', !p.al); d.classList.toggle('low', p.al && p.hp < 30);
-    d.querySelector('i').style.width = p.hp / p.m * 100 + '%';
-    const st = d.querySelector('.star'); st.style.visibility = p.g ? '' : 'hidden'; st.title = 'Grande feitiço disponível';
+    put(d, 'state', `${p.al} ${p.al && p.hp < 30}`, () => { d.classList.toggle('dead', !p.al); d.classList.toggle('low', p.al && p.hp < 30); });
+    put(d.life, 'left', p.hp / p.m, (e, v) => { e.style.transform = `scaleX(${v})`; }); put(d.star, 'on', !!p.g, (e, v) => { e.style.visibility = v ? '' : 'hidden'; });
     if (p.id === me) {
-      $('#skills').hidden = !(p.al && playing());
-      const set = (k, v) => { $(`#skills [data-k=${k}] i`).style.transform = `scaleX(${Math.min(1, v)})`; };
+      const off = !(p.al && playing()); if ($('#skills').hidden !== off) $('#skills').hidden = off;
+      const set = (k, v) => put(bars[k], 'wait', Math.ceil(Math.min(1, v) * 30) / 30, (e, v) => { e.querySelector('i').style.transform = `scaleX(${v})`; });
       set('rune', p.cr / 2.2); set('dash', p.cd / (p.h === 'vento' ? 1.6 : 2.5));
-      $('#skills [data-k=grand]').classList.toggle('spent', !p.g);
+      put(bars.grand, 'spent', !p.g, (e, v) => e.classList.toggle('spent', v));
     }
   }
   score(s);
-  const b = $('#banner'), e = s.e, show = playing() && (e || (s.c > 88 && s.c < 95));
-  b.hidden = !show;
+  const b = $('#banner'), e = s.e, show = playing() && !!(e || (s.c > 88 && s.c < 95));
+  if (b.hidden === show) b.hidden = !show;
   if (show) {
-    b.firstElementChild.textContent = e ? EVENTS[e.type].name : 'O salão está desabando';
-    b.lastElementChild.textContent = e ? (e.on ? EVENTS[e.type].text : `Começa em ${Math.ceil(e.left)}`) : 'Corra para o centro';
+    text(b.firstElementChild, e ? EVENTS[e.type].name : 'O salão está desabando');
+    text(b.lastElementChild, e ? (e.on ? EVENTS[e.type].text : `Começa em ${Math.ceil(e.left)}`) : 'Corra para o centro');
   }
 }
 
@@ -308,14 +312,14 @@ setInterval(() => {
     else if (now < tapUntil || (s && now - s.t0 > 130)) { aim = autoAim(S, p) ?? aim; f = true; }
     else if (dx || dy) aim = Math.atan2(dy, dx);
   } else if (mouse) {
-    const r = cv.getBoundingClientRect(); aim = Math.atan2((mouse.y - r.top - view.y) / view.s - p.y, (mouse.x - r.left - view.x) / view.s - p.x);
+    const r = rect; aim = Math.atan2((mouse.y - r.top - view.y) / view.s - p.y, (mouse.x - r.left - view.x) / view.s - p.x);
   }
   send({ t: 'i', dx, dy, a: aim, f });
 }, 1000 / 40);
 
 // ---------- câmera ----------
 // Em tela grande aparece o salão inteiro. Em tela pequena a câmera chega perto e segue o seu mago.
-function aimCamera(r, S, dt) {
+function aimCamera(r, S, dt, dpr) {
   const top = touch ? hudTop : 0, h = r.height - top, fit = Math.min(r.width / W, h / (H + SKY));
   let p = S?.p.find(q => q.id === me && q.al);
   if (!p && S && fit < .4) {
@@ -325,7 +329,7 @@ function aimCamera(r, S, dt) {
   }
   const want = p && room.phase !== 'over' ? Math.max(fit, Math.min(.62, Math.min(r.width, h) / 600)) : fit;
   const first = !cam.s, k = first ? 1 : 1 - Math.exp(-dt * 7);
-  cam.s += (want - cam.s) * k;
+  cam.s += (want - cam.s) * k; hall.quick = Math.max(want, fit) * dpr;
   const s = cam.s, edge = touch ? 300 : 40;
   const axis = (v, half, lo, hi) => (half * 2 >= hi - lo - 1 ? (lo + hi) / 2 : clamp(v, lo + half - edge, hi - half + edge));
   const tx = axis(p?.x ?? W / 2, r.width / 2 / s, 0, W), ty = axis(p?.y ?? H / 2, h / 2 / s, -SKY, H), j = first ? 1 : 1 - Math.exp(-dt * 10);
@@ -347,16 +351,41 @@ function sample() {
   }), b: B.b.map(b => { const a = A.b.find(q => q[0] === b[0]); return a ? [b[0], mix(a[1], b[1]), mix(a[2], b[2]), ...b.slice(3)] : b; }) };
 }
 
-let prev = performance.now(), sharp = 2, slow = 0;
+// Perguntar tamanhos e margens a cada quadro obriga o navegador a recalcular a página.
+const css = getComputedStyle(root), inset = {}; let rect;
+function measure() { rect = cv.getBoundingClientRect(); for (const k of ['sl', 'sr', 'sb']) inset[k] = parseFloat(css.getPropertyValue('--' + k)) || 0; }
+measure(); new ResizeObserver(measure).observe(cv); addEventListener('resize', measure);
+
+// Aparelho lento: menos nitidez e menos faíscas em vez de travar. Conta tempo, não quadros, para agir também em quem mal desenha.
+let prev = performance.now(), sharp = 2;
+const pace = { all: 0, slow: 0, n: 0, late: 0 };
+function adapt(raw) {
+  if (!playing() || raw > 1) return;   // mais de um segundo parado é troca de aba, não lentidão
+  pace.all += raw; pace.n++; if (raw > .027) { pace.slow += raw; pace.late++; }
+  if (pace.all < 1.2) return;
+  // Um engasgo isolado não conta: precisam ser vários quadros lentos seguidos.
+  if (pace.late > 3 && pace.slow > pace.all * .7) {
+    const each = pace.all / pace.n; if (sharp > 1) sharp = each < .05 ? sharp - .5 : 1; else if (each > .04) sharp = .75;
+    hall.sparks = Math.min(hall.sparks, sharp > 1 ? .7 : .4);
+  }
+  pace.all = pace.slow = pace.n = pace.late = 0;
+}
+let still = '', away = 0;
+const renew = () => { art.forget(); still = ''; if (!$('#lobby').hidden) seats(); };
+cv.addEventListener('contextrestored', renew);
+// Nem todo navegador avisa que perdeu as imagens: depois de um tempo fora, refaz por garantia.
+document.addEventListener('visibilitychange', () => { if (document.hidden) away = performance.now(); else if (performance.now() - away > 15000) renew(); else still = ''; });
 function frame(now) {
   requestAnimationFrame(frame);
-  const raw = (now - prev) / 1000, dt = Math.min(.05, raw), t = now / 1000; prev = now;
-  // Aparelho lento: reduz a nitidez aos poucos em vez de travar.
-  if (playing() && raw < .2) { slow = raw > .027 ? slow + 1 : Math.max(0, slow - 1); if (slow > 50 && sharp > 1) { sharp -= .5; slow = 0; } }
-  const r = cv.getBoundingClientRect(), dpr = Math.min(sharp, devicePixelRatio || 1), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  // Em celular de 120 Hz, desenhar um quadro sim e outro não economiza bateria e evita esquentar.
+  if (touch && now - prev < 10) return;
+  const raw = (now - prev) / 1000, dt = Math.min(.05, raw), t = now / 1000; prev = now; adapt(raw);
+  const r = rect, dpr = Math.min(sharp, devicePixelRatio || 1), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const S = room && room.phase !== 'lobby' ? sample() : null;
-  aimCamera(r, S, dt);
+  aimCamera(r, S, dt, dpr);
+  // Sem partida, o salão fica parado atrás da tela de entrada: um desenho basta.
+  const pose = S ? '' : [w, h, hall.theme, view.s.toFixed(4), view.x.toFixed(1), view.y.toFixed(1)].join(); if (pose && pose === still) return; still = pose;
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d1236'; c.fillRect(0, 0, r.width, r.height);
   c.save(); c.translate(view.x, view.y); c.scale(view.s, view.s);
   if (shake > .3) { if (!calm) c.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= Math.exp(-dt * 9); }
@@ -376,22 +405,17 @@ function markers(S, r) {
     const x = view.x + wx * view.s, y = view.y + wy * view.s;
     if (x > box.l - 12 && x < box.r + 12 && y > box.t - 12 && y < box.b + 12) return;
     const dx = x - cx, dy = y - cy, k = Math.min(dx ? ((dx > 0 ? box.r : box.l) - cx) / dx : 9, dy ? ((dy > 0 ? box.b : box.t) - cy) / dy : 9);
-    c.save(); c.translate(cx + dx * k, cy + dy * k); const a = Math.atan2(dy, dx);
-    c.save(); c.rotate(a); c.beginPath(); c.moveTo(20, 0); c.lineTo(9, -9); c.lineTo(9, 9); c.closePath(); c.fillStyle = col; c.fill(); c.restore();
-    ell(c, 0, 0, 13); c.fillStyle = '#1d1236'; c.fill(); c.strokeStyle = col; c.lineWidth = 2.5; c.stroke();
-    if (icon) { c.scale(.66, .66); c.translate(-12, -12); c.fillStyle = col; c.fill(icon); } else { ell(c, 0, 0, 5); c.fillStyle = col; c.fill(); }
-    c.restore();
+    c.save(); c.translate(cx + dx * k, cy + dy * k); art.marker(c, Math.atan2(dy, dx), col, icon, hall.part); c.restore();
   };
   if (Math.hypot((p.x - W / 2) / (W / 2), (p.y - H / 2) / (H / 2)) > S.safe) mark(W / 2, H / 2, '#ff6a5e');
   if (!fog(S, p)) for (const q of S.p) if (q.al && q.id !== me && !q.fx.veu) mark(q.x, q.y - 20, HOUSES[q.h].color, art.iconPath[q.h]);
 }
-const css = getComputedStyle(root), inset = k => parseFloat(css.getPropertyValue('--' + k)) || 0;
 function sticks(S, r) {
   if (!S.p.some(q => q.id === me && q.al)) return;
-  const home = { move: [92 + inset('sl'), r.height - 92 - inset('sb')], aim: [r.width - 92 - inset('sr'), r.height - 92 - inset('sb')] };
+  const home = { move: [92 + inset.sl, r.height - 92 - inset.sb], aim: [r.width - 92 - inset.sr, r.height - 92 - inset.sb] };
   for (const k in stick) {
     const s = stick[k];
-    pad(c, s ? s.ox - r.left : home[k][0], s ? s.oy - r.top : home[k][1], s?.x ?? 0, s?.y ?? 0, k === 'aim' ? '#d9a441' : '#f2ecff', !!s);
+    pad(c, s ? s.ox - r.left : home[k][0], s ? s.oy - r.top : home[k][1], s?.x ?? 0, s?.y ?? 0, k === 'aim' ? '#d9a441' : '#f2ecff', !!s, hall.part);
   }
 }
 onRoom(); requestAnimationFrame(frame);
