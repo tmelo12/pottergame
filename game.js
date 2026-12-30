@@ -19,6 +19,8 @@ export class Game {
     this.time = 0;
     this.result = null;
     this.theme = 'relogio';
+    this.mode = 'solo';   // 'solo': cada um por si. 'times': times de teamSize magos.
+    this.teamSize = 2;
     this.reset();
   }
 
@@ -47,7 +49,7 @@ export class Game {
   add(name, bot = false) {
     if (bot ? this.players.length >= MAX_PLAYERS || this.phase !== 'lobby' : this.humans.length >= MAX_PLAYERS) return null;
     const p = { id: this.nextId++, name, bot, connected: true, lostAt: 0, wins: 0, inMatch: false, alive: false,
-      house: null, input: { dx: 0, dy: 0, a: 0, f: false }, press: {}, kills: 0 };
+      house: null, team: 0, input: { dx: 0, dy: 0, a: 0, f: false }, press: {}, kills: 0 };
     this.players.push(p);
     this.trimBots();
     return p;
@@ -85,9 +87,55 @@ export class Game {
     return true;
   }
 
+  // ---------- times ----------
+  // Com times de 2 há três times possíveis; com times de 3, dois.
+  get teamCount() { return MAX_PLAYERS / this.teamSize; }
+  rival(a, b) { return !!a && !!b && a !== b && !(this.mode === 'times' && a.team && a.team === b.team); }
+  members(t) { return this.players.filter(p => p.team === t); }
+
+  setMode(mode, size) {
+    if (this.phase !== 'lobby' || !['solo', 'times'].includes(mode)) return;
+    this.mode = mode;
+    if ([2, 3].includes(size)) this.teamSize = size;
+    // Quem estava num time que deixou de existir, ou que passou do tamanho, volta para o sorteio.
+    for (const p of this.players) if (p.team > this.teamCount) p.team = 0;
+    for (let t = 1; t <= this.teamCount; t++) this.members(t).slice(this.teamSize).forEach(p => { p.team = 0; });
+  }
+  pickTeam(p, t) {
+    if (this.phase !== 'lobby' || this.mode !== 'times' || !Number.isInteger(t) || t < 0 || t > this.teamCount) return;
+    if (t && p.team !== t && this.members(t).length >= this.teamSize) return;
+    p.team = t;
+  }
+  shuffleTeams() {
+    if (this.phase !== 'lobby' || this.mode !== 'times') return;
+    const k = Math.min(this.teamCount, Math.max(2, Math.ceil(this.players.length / this.teamSize)));
+    this.shuffle(this.players).forEach((p, i) => { p.team = i % k + 1; });
+  }
+  // Onde cada mago jogaria se o duelo começasse agora. Quem não escolheu vai para o time com menos gente.
+  teamPlan() {
+    const size = this.teamSize, n = this.players.length, plan = new Map(), count = Array(this.teamCount + 1).fill(0);
+    for (const p of this.players) if (p.team) { plan.set(p, p.team); count[p.team]++; }
+    const used = new Set(plan.values()), want = Math.min(this.teamCount, Math.max(2, Math.ceil(n / size)));
+    for (let t = 1; t <= this.teamCount && used.size < want; t++) used.add(t);
+    for (const p of this.players) {
+      if (plan.has(p)) continue;
+      const t = [...used].filter(t => count[t] < size).sort((a, b) => count[a] - count[b] || a - b)[0];
+      if (!t) return { why: 'Não há lugar nos times para todos.' };
+      plan.set(p, t); count[t]++;
+    }
+    if (count.filter(Boolean).length < 2) return { why: 'Todos estão no mesmo time. Alguém precisa trocar de lado.' };
+    return { plan };
+  }
+  // Por que o duelo ainda não pode começar. Vazio quando pode.
+  get blocked() {
+    if (this.players.length < 2) return 'Falta pelo menos mais um mago ou autômato para começar.';
+    return this.mode === 'times' ? this.teamPlan().why ?? '' : '';
+  }
+
   // ---------- partida ----------
   start() {
-    if (this.phase !== 'lobby' || this.players.length < 2) return false;
+    if (this.phase !== 'lobby' || this.blocked) return false;
+    if (this.mode === 'times') for (const [p, t] of this.teamPlan().plan) p.team = t;
     this.reset();
     this.buildMap();
     const houses = this.shuffle(Object.keys(HOUSES)), spawns = this.shuffle(this.spawns);
@@ -148,6 +196,7 @@ export class Game {
   hurt(p, dmg, ownerId, raw = false) {
     if (!p.alive || this.phase !== 'play') return false;
     const o = this.player(ownerId);
+    if (o && o !== p && !this.rival(o, p)) return false;   // colega de time não fere
     if (!raw) {
       if (p.inv > this.clock) return false;
       if (p.shield > 0) { p.shield--; p.inv = this.clock + .3; this.emit('shield', { x: p.x, y: p.y }); return false; }
@@ -216,7 +265,7 @@ export class Game {
   castGrand(p) {
     if (!p.grand) return;
     p.grand = false;
-    const foes = this.alive.filter(q => q !== p);
+    const foes = this.alive.filter(q => this.rival(p, q));
     this.emit('grand', { id: p.id, h: p.house, x: p.x, y: p.y });
     const zone = (x, y, r, delay, dmg, kind) => this.zones.push({ id: this.nextId++, x: clamp(x, 0, W), y: clamp(y, 0, H), r,
       born: this.clock, at: this.clock + delay, dmg, owner: p.id, kind });
@@ -251,7 +300,7 @@ export class Game {
       p.pet = { type: t, until: this.clock + 20 };
       if (t === 'sapo') { p.maxHp = Math.min(p.maxHp + 30, 160); p.hp = Math.min(p.hp + 30, p.maxHp); }
       if (t === 'gralha') {
-        const f = this.alive.filter(q => q !== p).sort((a, b) => dist(a, p) - dist(b, p))[0];
+        const f = this.alive.filter(q => this.rival(p, q)).sort((a, b) => dist(a, p) - dist(b, p))[0];
         if (f) { this.give(f, 'confuso', 4); this.emit('hex', { id: f.id, x: f.x, y: f.y }); }
       }
       return;
@@ -260,7 +309,7 @@ export class Game {
     if (t === 'cometa') this.give(p, 'veloz', 7);
     if (t === 'espelho') p.shield = Math.min(2, p.shield + 1);
     if (t === 'vela') this.give(p, 'triplo', 9);
-    if (t === 'relogio') for (const f of this.alive) if (f !== p) this.give(f, 'lento', 4);
+    if (t === 'relogio') for (const f of this.alive) if (this.rival(p, f)) this.give(f, 'lento', 4);
     if (t === 'bolo') { delete p.fx.mini; delete p.fx.giga; this.give(p, this.rng() < .5 ? 'mini' : 'giga', 9); }
     if (t === 'tinta') this.give(p, 'tinta', 6);
     if (t === 'geleia') this.give(p, 'lento', 4);
@@ -312,13 +361,16 @@ export class Game {
       this.voidNext = now + .5;
       for (const p of this.alive) if (this.outside(p) > this.safe) this.hurt(p, 6, 0, true);
     }
-    const left = this.alive;
-    if (left.length <= 1) {
-      const win = left[0];
-      if (win) { win.wins++; win.place = 1; }
+    const left = this.alive, team = this.mode === 'times' ? left[0]?.team ?? 0 : 0;
+    // A partida acaba quando sobra um mago, ou só magos do mesmo time. Todo o time vencedor ganha a vitória.
+    if (left.length <= 1 || (team && left.every(p => p.team === team))) {
+      const win = left[0], winners = team ? this.fighters.filter(p => p.team === team) : win ? [win] : [];
+      for (const p of left) p.place = 1;
+      for (const p of winners) p.wins++;
       this.phase = 'over'; this.phaseEnd = this.time + 10;
-      this.result = { winner: win?.id ?? 0, rows: this.fighters.sort((a, b) => a.place - b.place)
-        .map(p => ({ id: p.id, name: p.name, house: p.house, kills: p.kills, dealt: Math.round(p.dealt) })) };
+      const first = p => (winners.includes(p) ? 0 : 1);
+      this.result = { winner: win?.id ?? 0, team, winners: winners.map(p => p.id), rows: this.fighters.sort((a, b) => first(a) - first(b) || a.place - b.place)
+        .map(p => ({ id: p.id, name: p.name, house: p.house, team: team ? p.team : 0, kills: p.kills, dealt: Math.round(p.dealt) })) };
       this.emit('over');
     }
   }
@@ -336,7 +388,7 @@ export class Game {
     if (this.has(p, 'mini')) speed *= 1.12;
     if (this.has(p, 'giga')) speed *= .9;
     if (p.pet?.type === 'raposa') speed *= 1.25;
-    const slug = this.alive.some(q => q !== p && q.pet?.type === 'lesma' && dist(p, q) < 170);
+    const slug = this.alive.some(q => this.rival(p, q) && q.pet?.type === 'lesma' && dist(p, q) < 170);
     if (this.has(p, 'lento') || slug) speed *= .55;
     p.slow = slug || this.has(p, 'lento');
     if (this.has(p, 'preso')) speed = 0;
@@ -386,7 +438,7 @@ export class Game {
     const now = this.clock;
     for (const b of this.bolts) {
       if (b.kind === 'ciclone') {
-        const f = this.alive.filter(q => q.id !== b.owner && !this.has(q, 'veu')).sort((p, q) => dist(p, b) - dist(q, b))[0];
+        const o = this.player(b.owner), f = this.alive.filter(q => q.id !== b.owner && (!o || this.rival(o, q)) && !this.has(q, 'veu')).sort((p, q) => dist(p, b) - dist(q, b))[0];
         if (f) {
           const d = dist(f, b) || 1, k = 1 - Math.exp(-dt * 2.4);
           b.vx += ((f.x - b.x) / d * 215 - b.vx) * k; b.vy += ((f.y - b.y) / d * 215 - b.vy) * k;
@@ -402,8 +454,9 @@ export class Game {
         }
       }
       if (b.until <= now) continue;
+      const from = this.player(b.owner);
       for (const p of this.alive) {
-        if (p.id === b.owner || Math.hypot(p.x - b.x, p.y - b.y) > this.radius(p) + (b.kind === 'ciclone' ? 18 : 8)) continue;
+        if (p.id === b.owner || (from && !this.rival(from, p)) || Math.hypot(p.x - b.x, p.y - b.y) > this.radius(p) + (b.kind === 'ciclone' ? 18 : 8)) continue;
         if (p.inv > now) continue;
         if (p.shield > 0 && b.kind !== 'ciclone') {
           p.shield--; p.inv = now + .25; b.owner = p.id; b.h = p.house; b.vx *= -1; b.vy *= -1; b.until = now + 1.2;
@@ -485,7 +538,7 @@ export class Game {
     const now = this.clock, ai = p.ai, inp = p.input;
     if (now < ai.next) return;
     ai.next = now + .09;
-    const foes = this.alive.filter(q => q !== p && !this.has(q, 'veu')).sort((a, b) => dist(a, p) - dist(b, p));
+    const foes = this.alive.filter(q => this.rival(p, q) && !this.has(q, 'veu')).sort((a, b) => dist(a, p) - dist(b, p));
     const foe = foes[0], d = foe ? dist(p, foe) : 1e9, sees = foe && this.clear(p, foe);
     if (this.rng() < .03) ai.strafe *= -1;
     let gx = 0, gy = 0, crate = null;
@@ -527,7 +580,8 @@ export class Game {
 
   roomState() {
     return { t: 'room', phase: this.phase, host: this.host, result: this.phase === 'over' ? this.result : null,
-      players: this.players.map(p => ({ id: p.id, name: p.name, bot: p.bot, on: p.connected, wins: p.wins, inMatch: p.inMatch, house: p.inMatch ? p.house : null })) };
+      mode: this.mode, size: this.teamSize, blocked: this.phase === 'lobby' ? this.blocked : '',
+      players: this.players.map(p => ({ id: p.id, name: p.name, bot: p.bot, on: p.connected, wins: p.wins, inMatch: p.inMatch, house: p.inMatch ? p.house : null, team: this.mode === 'times' ? p.team : 0 })) };
   }
   mapState() { return { t: 'map', theme: this.theme, grid: Array.from(this.grid).join('') }; }
   snapshot() {
@@ -537,7 +591,7 @@ export class Game {
         const fx = {};
         for (const k in p.fx) if (p.fx[k] > now) fx[k] = left(p.fx[k]);
         if (p.slow) fx.lento ??= .1;
-        return { id: p.id, h: p.house, x: r1(p.x), y: r1(p.y), a: Math.round(p.a * 100) / 100, hp: Math.ceil(p.hp), m: p.maxHp, al: p.alive,
+        return { id: p.id, h: p.house, tm: this.mode === 'times' ? p.team : 0, x: r1(p.x), y: r1(p.y), a: Math.round(p.a * 100) / 100, hp: Math.ceil(p.hp), m: p.maxHp, al: p.alive,
           sh: p.shield, fx, pet: p.pet?.type ?? null, pl: p.pet ? left(p.pet.until) : 0, g: p.grand, cr: left(p.runeAt), cd: left(p.dashAt), k: p.kills, inv: p.inv > now };
       }),
       b: this.bolts.map(b => [b.id, r1(b.x), r1(b.y), b.h, b.kind, r1(Math.atan2(b.vy, b.vx))]),

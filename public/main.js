@@ -1,4 +1,4 @@
-import { W, H, CELL, COLS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, THEMES } from './shared.js';
+import { W, H, CELL, COLS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, THEMES, TEAMS } from './shared.js';
 import * as art from './art.js';
 import { Stage, REACH, calm, clamp, ell, fog, pad } from './stage.js';
 import * as som from './audio.js';
@@ -11,6 +11,7 @@ let ws, me = 0, token = sessionStorage.token, myName = '', room = null, snaps = 
 let shake = 0, full = false, retry = 0, seed = 0, heard = { heart: 0 }, lobbyAt = 0, beats = [], touch = matchMedia('(pointer:coarse)').matches, hudTop = 0;
 const hall = new Stage(c, id => (id === me ? 'Você' : name(id)), () => play('step', { theme: hall.theme }));
 const svg = (h, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true"><path d="${HOUSES[h].icon}" fill="${HOUSES[h].color}"/></svg>`;
+const teamSvg = (t, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true"><path d="${TEAMS[t].icon}" fill="${TEAMS[t].color}" fill-rule="evenodd"/></svg>`;
 const el = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
 const playing = () => room?.phase === 'play';
 const buzz = ms => { if (touch && !calm) navigator.vibrate?.(ms); };
@@ -127,19 +128,65 @@ $('#quit').onclick = quit;
 $('#quitYes').onclick = leave;
 $('#quitNo').onclick = () => $('#confirm').close();
 $('#confirm').addEventListener('click', e => { if (e.target === $('#confirm')) $('#confirm').close(); });
+$('#shuffle').onclick = () => send({ t: 'shuffle' });
+$('#mode').onclick = e => { const b = e.target.closest('button'); if (b) send({ t: 'mode', mode: b.dataset.mode, size: Number(b.dataset.size) || undefined }); };
+$('#teams').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) send({ t: 'team', n: Number(b.dataset.team) }); };
 
 $('#lobby').addEventListener('scroll', () => body.classList.toggle('reading', $('#lobby').scrollTop > 40), { passive: true });
 
+const teams = () => room?.mode === 'times';
 function seats() {
   const ol = $('#seats'); ol.replaceChildren();
+  // Nos times, os colegas sentam lado a lado; quem ainda não escolheu fica por último.
+  const list = teams() ? [...room.players].sort((a, b) => (a.team || 9) - (b.team || 9)) : room?.players ?? [];
   for (let i = 0; i < MAX_PLAYERS; i++) {
-    const p = room?.players[i], li = el('li'), k = el('canvas'); k.width = 300; k.height = 270;
+    const p = list[i], li = el('li'), k = el('canvas'); k.width = 300; k.height = 270;
     const x = k.getContext('2d'); x.translate(150, 225); x.scale(3, 3); art.wizard(x, { a: .5, t: 1, seed: p?.id ?? 0, house: null });
     if (!p) li.className = 'empty';
     li.append(k, el('strong', p?.name ?? 'Lugar vago'),
       el('span', !p ? '' : (p.id === me ? 'Você' : p.bot ? 'Autômato' : p.on ? 'Pronto' : 'Reconectando') + (p.wins ? `, ${p.wins} ${p.wins > 1 ? 'vitórias' : 'vitória'}` : '')));
+    if (p && teams()) {
+      const tag = el('em');
+      if (p.team) { li.classList.add('tm'); li.style.setProperty('--team', TEAMS[p.team].color); tag.innerHTML = teamSvg(p.team); tag.append(TEAMS[p.team].name); }
+      else tag.textContent = 'Sorteio decide';
+      li.append(tag);
+    }
     ol.append(li);
   }
+}
+
+// Ranking da sala: vitórias de cada mago desde que entrou. Empates dividem a posição.
+const wins = n => `${n} ${n === 1 ? 'vitória' : 'vitórias'}`;
+function ranking(ol, won = []) {
+  const list = [...(room?.players ?? [])].sort((a, b) => b.wins - a.wins || a.id - b.id);
+  ol.replaceChildren(...list.map(p => {
+    const li = el('li'), pos = list.findIndex(q => q.wins === p.wins) + 1;
+    li.className = (p.id === me ? 'me ' : '') + (won.includes(p.id) ? 'won' : '');
+    li.append(el('b', pos + 'º'), el('span', p.id === me ? `${p.name} (você)` : p.name), el('em', wins(p.wins)));
+    return li;
+  }));
+  return list.some(p => p.wins);
+}
+
+function modes(host) {
+  const t = teams(), size = room.size, mine = room.players.find(p => p.id === me);
+  for (const b of $('#mode').children) b.setAttribute('aria-pressed', b.dataset.mode === room.mode && (!t || Number(b.dataset.size) === size));
+  $('#mode').hidden = !host;
+  const name = t ? `Times de ${size}` : 'Todos contra todos';
+  $('#modeNote').textContent = host ? (t ? 'Feitiços não ferem os colegas. Vence o time que ainda tiver alguém de pé.' : '')
+    : `Modo: ${name}. ${room.players.find(p => p.id === room.host)?.name ?? 'O anfitrião'} escolhe o modo.`;
+  $('#teamLabel').hidden = $('#teams').hidden = !t; $('#shuffle').hidden = !t;
+  if (!t) return;
+  const box = $('#teams'); box.replaceChildren();
+  for (let n = 1; n <= MAX_PLAYERS / size; n++) {
+    const b = el('button'), count = room.players.filter(p => p.team === n).length, here = mine?.team === n;
+    b.type = 'button'; b.className = 'quiet'; b.dataset.team = n; b.style.setProperty('--team', TEAMS[n].color);
+    b.innerHTML = teamSvg(n); b.append(`${TEAMS[n].name} ${count}/${size}`);
+    b.setAttribute('aria-pressed', here); b.disabled = !here && count >= size;
+    box.append(b);
+  }
+  const any = el('button', 'Tanto faz'); any.type = 'button'; any.className = 'quiet'; any.dataset.team = 0; any.setAttribute('aria-pressed', !mine?.team);
+  box.append(any);
 }
 
 let crowd = 0;
@@ -163,10 +210,13 @@ function onRoom(was) {
     $('#plates').replaceChildren(); seats();
     if (room) {
       const host = room.host === me, n = room.players.length;
-      $('#hostbar').hidden = !host; $('#start').disabled = n < 2;
+      $('#hostbar').hidden = !host; $('#start').disabled = !!room.blocked;
       $('#botAdd').disabled = n >= MAX_PLAYERS; $('#botDel').disabled = !room.players.some(p => p.bot);
-      $('#waiting').textContent = host ? (n < 2 ? 'Falta pelo menos mais um mago ou autômato para começar.' : 'As casas e o mapa são sorteados quando o duelo começa.')
+      $('#waiting').textContent = host ? (room.blocked || (teams() ? 'As casas e o mapa são sorteados quando o duelo começa. Quem escolheu "Tanto faz" vai para o time com menos gente.' : 'As casas e o mapa são sorteados quando o duelo começa.'))
         : `${room.players.find(p => p.id === room.host)?.name ?? 'O anfitrião'} começa o duelo.`;
+      modes(host);
+      $('#rank').hidden = false;
+      $('#rank p').textContent = ranking($('#rank ol')) ? '' : 'Ninguém venceu ainda. Cada vitória aparece aqui.';
       $('#address').textContent = urls[0] ?? location.origin;
       if (!$('#qr').src) $('#qr').src = '/qr.svg';
     }
@@ -174,12 +224,17 @@ function onRoom(was) {
   if (phase === 'reveal' && was !== 'reveal') reveal(mine);
   if (phase === 'play' && was !== 'play') toast(THEMES[hall.theme].name, 2200);
   if (phase === 'over' && was !== 'over') {
-    const r = room.result, w = r.rows.find(x => x.id === r.winner);
-    if (w) play(w.id === me || !mine?.inMatch ? 'win' : 'lose');
-    $('#results h2').textContent = !w ? 'Ninguém ficou de pé' : w.id === me ? 'Você venceu o duelo' : `${w.name} venceu o duelo`;
+    const r = room.result, w = r.rows.find(x => x.id === r.winner), won = r.winners ?? (w ? [w.id] : []), team = TEAMS[r.team];
+    if (w) play(won.includes(me) || !mine?.inMatch ? 'win' : 'lose');
+    const h2 = $('#results h2'); h2.style.color = team?.color ?? '';
+    h2.textContent = !w ? 'Ninguém ficou de pé' : team ? (won.includes(me) ? 'Seu time venceu o duelo' : `Time ${team.name} venceu o duelo`)
+      : w.id === me ? 'Você venceu o duelo' : `${w.name} venceu o duelo`;
     $('#results tbody').replaceChildren(...r.rows.map(x => {
-      const tr = el('tr'), td = el('td'); td.innerHTML = svg(x.house); td.append(x.name); tr.append(td, el('td', x.kills), el('td', x.dealt)); return tr;
+      const tr = el('tr'), td = el('td'); td.innerHTML = svg(x.house); td.append(x.name);
+      if (x.team) { td.style.color = TEAMS[x.team].color; td.insertAdjacentHTML('beforeend', teamSvg(x.team, 'tm')); }
+      tr.append(td, el('td', x.kills), el('td', x.dealt)); return tr;
     }));
+    ranking($('#results .rank ol'), won);
   }
 }
 
@@ -191,8 +246,10 @@ function reveal(mine) {
     Object.assign(dial.lastElementChild.style, { left: 50 + Math.cos(a) * 38 + '%', top: 50 + Math.sin(a) * 38 + '%' });
   });
   const h = HOUSES[mine?.house], title = $('#verdict h2'); title.style.color = h?.color ?? '';
-  if (!h) { title.textContent = 'O duelo vai começar'; $('#verdict .pass').textContent = 'Você assiste a esta partida e entra na próxima.'; $('#verdict .grand').textContent = ''; dial.className = 'done'; return; }
+  if (!h) { $('#verdict .team').hidden = true; title.textContent = 'O duelo vai começar'; $('#verdict .pass').textContent = 'Você assiste a esta partida e entra na próxima.'; $('#verdict .grand').textContent = ''; dial.className = 'done'; return; }
   title.textContent = `Casa ${h.name}`; $('#verdict .pass').textContent = h.passive;
+  const tm = TEAMS[mine.team], tp = $('#verdict .team'); tp.hidden = !(teams() && tm); tp.replaceChildren();
+  if (teams() && tm) { tp.style.color = tm.color; tp.innerHTML = teamSvg(mine.team); tp.append(`Time ${tm.name}, com ${room.players.filter(p => p.team === mine.team && p.id !== me).map(p => p.name).join(' e ') || 'só você'}`); }
   $('#verdict .grand').replaceChildren(el('b', h.grand + '. '), h.grandText + ' Só uma vez.');
   $('#grandName').textContent = h.grand; $('#grandIcon').setAttribute('d', h.icon);
   const end = names.indexOf(mine.house) * 60 + (calm ? 0 : 1440);
@@ -224,9 +281,10 @@ function hud(s) {
   const box = $('#plates');
   if (box.children.length !== s.p.length || s.p.some(p => !plates.get(p.id)?.isConnected)) {
     box.replaceChildren(); plates.clear();
-    for (const p of s.p) {
+    for (const p of [...s.p].sort((a, b) => a.tm - b.tm)) {
       const d = el('div'); d.className = 'plate' + (p.id === me ? ' me' : ''); d.innerHTML = svg(p.h) + '<span class="n"></span><span class="star">★</span><div class="bar"><i></i></div>';
       d.querySelector('.n').textContent = name(p.id); d.querySelector('i').style.background = HOUSES[p.h].color;
+      if (p.tm) { d.querySelector('.n').style.color = TEAMS[p.tm].color; d.title = 'Time ' + TEAMS[p.tm].name; }
       plates.set(p.id, d); box.append(d);
     }
   }
@@ -334,7 +392,7 @@ const clear = (a, b) => {
 };
 // No toque, segurar sem arrastar mira sozinho no rival visível mais próximo.
 function autoAim(S, p) {
-  const reach = fog(S, p) || 560, foe = S.p.filter(q => q.al && q.id !== me && !q.fx.veu)
+  const reach = fog(S, p) || 560, foe = S.p.filter(q => q.al && q.id !== me && !q.fx.veu && !(p.tm && q.tm === p.tm))
     .map(q => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter(o => o.d < reach && clear(p, o.q)).sort((a, b) => a.d - b.d)[0]?.q;
   return foe ? Math.atan2(foe.y - p.y, foe.x - p.x) : null;
 }
@@ -413,19 +471,25 @@ function markers(S, r) {
   const p = S.p.find(q => q.id === me && q.al);
   if (!p) return;
   const top = (touch ? hudTop : 0) + 20, box = { l: 20, r: r.width - 20, t: top, b: r.height - 20 }, cx = r.width / 2, cy = (box.t + box.b) / 2;
-  const mark = (wx, wy, col, icon) => {
+  const mark = (wx, wy, col, icon, rule = 'nonzero') => {
     const x = view.x + wx * view.s, y = view.y + wy * view.s;
     if (x > box.l - 12 && x < box.r + 12 && y > box.t - 12 && y < box.b + 12) return;
     const dx = x - cx, dy = y - cy, k = Math.min(dx ? ((dx > 0 ? box.r : box.l) - cx) / dx : 9, dy ? ((dy > 0 ? box.b : box.t) - cy) / dy : 9);
     c.save(); c.translate(cx + dx * k, cy + dy * k); const a = Math.atan2(dy, dx);
     c.save(); c.rotate(a); c.beginPath(); c.moveTo(20, 0); c.lineTo(9, -9); c.lineTo(9, 9); c.closePath(); c.fillStyle = col; c.fill(); c.restore();
     ell(c, 0, 0, 13); c.fillStyle = '#1d1236'; c.fill(); c.strokeStyle = col; c.lineWidth = 2.5; c.stroke();
-    if (icon) { c.scale(.66, .66); c.translate(-12, -12); c.fillStyle = col; c.fill(icon); } else { ell(c, 0, 0, 5); c.fillStyle = col; c.fill(); }
+    if (icon) { c.scale(.66, .66); c.translate(-12, -12); c.fillStyle = col; c.fill(icon, rule); } else { ell(c, 0, 0, 5); c.fillStyle = col; c.fill(); }
     c.restore();
   };
   if (Math.hypot((p.x - W / 2) / (W / 2), (p.y - H / 2) / (H / 2)) > S.safe) mark(W / 2, H / 2, '#ff6a5e');
-  if (!fog(S, p)) for (const q of S.p) if (q.al && q.id !== me && !q.fx.veu) mark(q.x, q.y - 20, HOUSES[q.h].color, art.iconPath[q.h]);
+  // Colegas de time aparecem sempre, com a cor e o símbolo do time; rivais, com a casa, quando há visão.
+  for (const q of S.p) {
+    if (!q.al || q.id === me) continue;
+    if (p.tm && q.tm === p.tm) mark(q.x, q.y - 20, TEAMS[q.tm].color, teamIcon[q.tm], 'evenodd');
+    else if (!fog(S, p) && !q.fx.veu) mark(q.x, q.y - 20, q.tm ? TEAMS[q.tm].color : HOUSES[q.h].color, art.iconPath[q.h]);
+  }
 }
+const teamIcon = TEAMS.map(t => t && new Path2D(t.icon));
 const css = getComputedStyle(root), inset = k => parseFloat(css.getPropertyValue('--' + k)) || 0;
 function sticks(S, r) {
   if (!S.p.some(q => q.id === me && q.al)) return;

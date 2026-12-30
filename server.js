@@ -100,7 +100,10 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
       }
       if (m.t === 'i') game.setInput(p, m);
       else if (m.t === 'p') game.pressKey(p, m.k);
+      else if (m.t === 'team') game.pickTeam(p, m.n);
       else if (p.id === game.host && game.phase === 'lobby') {
+        if (m.t === 'mode') game.setMode(m.mode, m.size);
+        if (m.t === 'shuffle') game.shuffleTeams();
         if (m.t === 'start' && game.start()) all(game.mapState());
         if (m.t === 'bot+') game.addBot();
         if (m.t === 'bot-') game.removeBot();

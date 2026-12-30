@@ -59,3 +59,19 @@ export const THEMES = {
   terraco: { name: 'Terraço Gelado', floor: '#546789', inlay: '#e4f0ff', top: '#d3dff2', front: '#8194b8', trim: '#f4faff' },
   cisterna: { name: 'Cisterna Velha', floor: '#2b485c', inlay: '#74c7cc', top: '#86aab3', front: '#4c6d7a', trim: '#74c7cc' },
 };
+
+// Times do modo em times, numerados de 1 a 3 (o 0 quer dizer "sem time"). Cada um tem cor e símbolo próprios,
+// diferentes das casas, para colegas e rivais se reconhecerem de longe.
+const gear = () => {
+  let d = 'M';
+  for (let i = 0; i < 32; i++) {
+    const a = (i - .5) / 32 * Math.PI * 2, r = (i >> 1) & 1 ? 11.4 : 8.4;
+    d += `${(12 + Math.cos(a) * r).toFixed(1)} ${(12 + Math.sin(a) * r).toFixed(1)}${i < 31 ? 'L' : 'Z'}`;
+  }
+  return d + 'M15.4 12a3.4 3.4 0 1 0-6.8 0a3.4 3.4 0 1 0 6.8 0Z';
+};
+export const TEAMS = [null,
+  { name: 'Engrenagem', color: '#ffd23f', icon: gear() },
+  { name: 'Ampulheta', color: '#38e0c6', icon: 'M5 2h14v2.5l-5.2 7.5 5.2 7.5V22H5v-2.5l5.2-7.5L5 4.5Z' },
+  { name: 'Sino', color: '#ff4f63', icon: 'M12 1.5a2 2 0 0 1 2 2v.8a6.5 6.5 0 0 1 4.5 6.2v5l2.3 3.5H3.2l2.3-3.5v-5A6.5 6.5 0 0 1 10 4.3v-.8a2 2 0 0 1 2-2ZM9.5 20.5h5a2.5 2.5 0 0 1-5 0Z' },
+];

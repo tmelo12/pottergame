@@ -1,5 +1,5 @@
 // Desenha o salão e tudo o que acontece nele. A partida e as imagens do tutorial usam este mesmo código.
-import { W, H, CELL, COLS, ROWS, HOUSES, PETS, ITEMS } from './shared.js';
+import { W, H, CELL, COLS, ROWS, HOUSES, PETS, ITEMS, TEAMS } from './shared.js';
 import * as art from './art.js';
 
 export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -15,6 +15,7 @@ export function pad(c, x, y, kx, ky, color, on) {
   ell(c, x + kx / l * REACH, y + ky / l * REACH, 21); c.fillStyle = color; c.fill(); c.globalAlpha = 1;
 }
 
+const TEAM_ICON = TEAMS.map(t => t && new Path2D(t.icon));
 const BOOM = { runa: ['#ffe08a', '#fff', '#c59bff'], cinza: ['#ff7a3c', '#ffd27a'], raiz: ['#93c94f', '#d9f0a0'], estrela: ['#fff6c9', '#8fd6ff'] };
 const ZONE = { cinza: '#ff7a3c', raiz: '#a5dd5a', estrela: '#fff0a8' };
 
@@ -123,6 +124,8 @@ export class Stage {
     c.save(); c.translate(p.x, p.y + 9);
     if (mine && guide !== null) { c.strokeStyle = '#ffffff90'; c.lineWidth = 4; c.setLineDash([4, 12]); c.lineCap = 'round'; c.beginPath(); c.moveTo(Math.cos(guide) * 42, -14 + Math.sin(guide) * 42); c.lineTo(Math.cos(guide) * 190, -14 + Math.sin(guide) * 190); c.stroke(); c.setLineDash([]); }
     c.fillStyle = '#0f082066'; ell(c, 0, 2, 19 * size, 7 * size); c.fill();
+    // No modo em times, um aro no chão com a cor do time mostra quem é colega e quem é rival.
+    if (p.tm) { const tc = TEAMS[p.tm].color; c.fillStyle = tc + '40'; ell(c, 0, 2, 22 * size, 9.5 * size); c.fill(); c.strokeStyle = tc; c.lineWidth = 3.5; c.stroke(); }
     if (mine) { c.strokeStyle = '#fff'; c.lineWidth = 3; ell(c, 0, 2, 25 * size, 11 * size); c.stroke(); }
     c.save(); c.scale(size, size); if (fxs.veu) c.globalAlpha = .45;
     art.wizard(c, { house: p.h, a: p.a, t, walk: w.w, flash: (this.flash.get(p.id) ?? 0) > performance.now(), seed: p.id }); c.restore();
@@ -134,7 +137,8 @@ export class Stage {
     // Em tela pequena o nome e a barra crescem para continuar legíveis.
     const y = -74 * size, z = clamp(.8 / this.view.s, 1, 1.45); c.translate(0, y); c.scale(z, z);
     c.fillStyle = '#17102b'; c.fillRect(-23, 0, 46, 8); c.fillStyle = p.hp < 30 ? '#ff5a5a' : HOUSES[p.h].color; c.fillRect(-21, 2, 42 * p.hp / p.m, 4);
-    c.font = '700 17px Texto'; c.textAlign = 'center'; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = '#17102b'; c.fillStyle = '#fff'; const n = this.label(p.id); c.strokeText(n, 0, -5); c.fillText(n, 0, -5);
+    c.font = '700 17px Texto'; c.textAlign = 'center'; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = '#17102b'; c.fillStyle = p.tm ? TEAMS[p.tm].color : '#fff'; const n = this.label(p.id); c.strokeText(n, 0, -5); c.fillText(n, 0, -5);
+    if (p.tm) { c.translate(-c.measureText(n).width / 2 - 19, -19.5); c.scale(.62, .62); c.lineWidth = 6; c.stroke(TEAM_ICON[p.tm]); c.fill(TEAM_ICON[p.tm], 'evenodd'); }
     c.restore();
     if (p.pet) {
       const q = trail.get(p.id) ?? { x: p.x, y: p.y }, gx = p.x - Math.cos(p.a) * 36, gy = p.y - 24 - Math.sin(p.a) * 14, k = 1 - Math.exp(-dt * 6);

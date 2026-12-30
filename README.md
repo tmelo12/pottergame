@@ -1,6 +1,6 @@
 # Duelo em Umbravale
 
-Jogo de magia para até 6 pessoas na mesma rede. Um computador hospeda, e cada pessoa joga no próprio navegador, no computador ou no celular. É cada um por si: vence quem ficar de pé.
+Jogo de magia para até 6 pessoas na mesma rede. Um computador hospeda, e cada pessoa joga no próprio navegador, no computador ou no celular. Dá para jogar cada um por si ou em times de 2 ou 3, e o salão guarda um ranking de vitórias.
 
 ![Partida com seis magos no salão](docs/partida.png)
 
@@ -25,9 +25,9 @@ ENDERECO=http://192.168.0.10:7777 docker compose up -d --build
 
 Para desligar, pare o container `duelo-em-umbravale` no Docker Desktop ou rode `docker compose down` na pasta do jogo. Repita o início depois de reiniciar o computador, de mudar de rede ou de baixar uma versão nova. O jogo não usa banco de dados: as vitórias ficam na memória e zeram quando ele é desligado.
 
-Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro começa o duelo e pode completar os lugares com autômatos.
+Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro escolhe o modo, começa o duelo e pode completar os lugares com autômatos.
 
-Quem sai da sala libera o lugar na hora. No meio do duelo, o jogo pede confirmação e quem sai conta como eliminado, sem dar ponto a ninguém. Se sobrar só um mago, ele vence.
+Quem sai da sala libera o lugar na hora. No meio do duelo, o jogo pede confirmação e quem sai conta como eliminado, sem dar ponto a ninguém. Se sobrar só um mago, ou só um time nos duelos em times, a vitória é dele.
 
 O tutorial "Como jogar" fica na tela principal, em oito passos com imagens animadas do próprio jogo.
 
@@ -43,6 +43,12 @@ O tutorial "Como jogar" fica na tela principal, em oito passos com imagens anima
 | Tela cheia | `F` | Botão no alto da tela |
 | Som | `M` | Botão no alto da tela |
 | Sair da sala | Botão Sair da sala no salão, ou a porta no alto da tela durante a partida | Igual ao computador |
+
+## Modos e ranking
+
+- **Todos contra todos:** vence quem continuar de pé depois que todos os outros caírem.
+- **Times de 2 ou 3:** cada pessoa escolhe o seu time no salão (Engrenagem, Ampulheta ou Sino) ou deixa em "Tanto faz", e quem não escolheu vai para o time com menos gente. O anfitrião também pode sortear todos os times. Feitiços, runas e grandes feitiços não ferem os colegas, e cada time tem um aro no chão com a sua cor. Vence o time que ainda tiver alguém de pé.
+- **Ranking da sala:** aparece no salão e no fim de cada partida, com as vitórias de cada mago desde que entrou. Nos times, todos do time vencedor ganham a vitória, até quem já tinha caído.
 
 ## O que muda a cada partida
 
