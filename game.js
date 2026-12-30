@@ -5,6 +5,7 @@ import { generateMap, BOOKS } from './map.js';
 
 const CX = W / 2, CY = H / 2;
 export const COUNT = 3;   // segundos de contagem antes de o duelo valer
+const MOST = 6;     // quantos itens cabem no chão ao mesmo tempo
 const LATE = .4;   // até quantos segundos um comando atrasado ainda vale desde a hora em que foi dado
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -229,10 +230,12 @@ export class Game {
     if (hp > 0) { this.crateHp.set(i, hp); this.emit('crack', { x, y }); return; }
     this.grid[i] = 0; this.crateHp.delete(i);
     this.emit('crate', { i, x, y });
-    if (this.rng() < .42) this.drop(x, y);
+    if (this.rng() < .21) this.drop(x, y);
   }
 
+  // Com MOST itens no chão, não nasce mais nenhum, venha de onde vier: livros, sorteio, estrelas ou chá.
   drop(x, y, type) {
+    if (this.items.length >= MOST) return;
     if (!type) {
       if (this.rng() < .32) type = this.pick(Object.keys(PETS));
       else type = this.pick(['cha', 'cha', 'cometa', 'espelho', 'vela', 'relogio', 'bolo', 'bolo', 'tinta', 'geleia']);
@@ -306,7 +309,7 @@ export class Game {
       if (t === 'sapo') { p.maxHp = Math.min(p.maxHp + 30, 160); p.hp = Math.min(p.hp + 30, p.maxHp); }
       if (t === 'gralha') {
         const f = this.alive.filter(q => this.rival(p, q)).sort((a, b) => dist(a, p) - dist(b, p))[0];
-        if (f) { this.give(f, 'confuso', 4); this.emit('hex', { id: f.id, x: f.x, y: f.y }); }
+        if (f) { this.give(f, 'confuso', 4); this.emit('hex', { id: f.id, x: f.x, y: f.y, by: p.id }); }
       }
       return;
     }
@@ -350,7 +353,7 @@ export class Game {
     this.zones = this.zones.filter(z => z.at > now);
     for (const z of due) {
       this.explode(z.x, z.y, z.r, z.dmg, z.owner, z.kind);
-      if (z.kind === 'estrela' && !this.cell(z.x, z.y) && this.rng() < .5) this.drop(z.x, z.y);
+      if (z.kind === 'estrela' && !this.cell(z.x, z.y) && this.rng() < .25) this.drop(z.x, z.y);
     }
     for (const w of this.waves) {
       w.r += 400 * dt;
@@ -361,7 +364,7 @@ export class Game {
     }
     this.waves = this.waves.filter(w => w.r < w.max);
     this.items = this.items.filter(i => i.until > now);
-    if (now > this.spawnNext) { this.spawnNext = now + 6; if (this.items.length < 12) { const s = this.freeSpot(); this.drop(s.x, s.y); } }
+    if (now > this.spawnNext) { this.spawnNext = now + 12; const s = this.freeSpot(); this.drop(s.x, s.y); }
     this.stepEvent(dt);
     if (now > 90) this.safe = now < 150 ? 1.45 - (now - 90) / 60 * 1.05 : Math.max(0, .4 - (now - 165) / 40 * .4 * (now > 165));
     if (now > this.voidNext) {
@@ -489,7 +492,8 @@ export class Game {
         a.forEach((p, i) => { Object.assign(p, spots[(i + s) % a.length], { vx: 0, vy: 0, kx: 0, ky: 0, inv: Math.max(p.inv, now + .8) }); this.collide(p, this.radius(p)); });
         this.emit('swap');
       }
-      if (e.type === 'cha') for (let i = 0; i < 5; i++) { const s = this.freeSpot(); this.drop(s.x, s.y, 'cha'); }
+      // Sempre há três chás: se faltar lugar, os itens mais antigos saem.
+      if (e.type === 'cha') { this.items.splice(0, this.items.length + 3 - MOST); for (let i = 0; i < 3; i++) { const s = this.freeSpot(); this.drop(s.x, s.y, 'cha'); } }
     }
     if (!e.on) return;
     if (e.type === 'ponteiro') {

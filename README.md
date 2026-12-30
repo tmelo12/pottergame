@@ -68,8 +68,9 @@ O avatar fica guardado no navegador de cada aparelho.
 - **Casa:** o sorteio dá a cada mago uma de seis casas, com uma vantagem e um grande feitiço próprios. Cada casa tem o seu mago, a sua bandeira e o seu símbolo, que aparece no placar, nas setas e nos botões.
 - **Salão:** paredes, livros e ambiente são sorteados. Cada mago nasce num canto próprio, longe dos rivais, com barreiras entre vizinhos e entradas livres para o centro.
 - **Familiares:** coruja, dragãozinho, sapo, lesma lunar, gralha e raposa aparecem nos livros. Eles curam, fortalecem ou atrapalham os rivais.
-- **Objetos:** alguns ajudam, como o chá e o espelho. Outros atrapalham, como a tinta viva e a geleia sonolenta.
+- **Objetos:** alguns ajudam, como o chá e o espelho. Outros atrapalham, como a tinta viva e a geleia sonolenta. Nunca há mais de seis no chão ao mesmo tempo.
 - **Salão vivo:** névoa, chão encerado, estrelas cadentes e outros eventos mudam as regras para todos por alguns segundos.
+- **Quando algo atrapalha você:** uma mensagem translúcida no meio da tela diz o que é e quem causou, e some aos poucos em 5 segundos. Se outro efeito chegar antes, ele toma o lugar na hora e a contagem recomeça. O símbolo do efeito fica sobre o seu mago, com um aro que mostra quanto tempo falta. Sobre os rivais aparece só o símbolo.
 
 Depois de 90 segundos, o salão desaba pelas bordas e empurra todos para o centro.
 
@@ -111,6 +112,7 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `public/main.js` | Telas e controles |
 | `public/camera.js` | Câmera que segue o seu mago no centro da tela |
 | `public/watch.js` | Quem a câmera acompanha depois que você cai: a sua escolha ou, sem escolha, um colega de pé nos times ou quem derrubou você |
+| `public/curses.js` | O que atrapalha os magos: símbolo, duração e mensagem de cada efeito |
 | `public/predict.js` | Mostra seu comando na hora, sem esperar a rede |
 | `public/walk.js` | O andar do mago, a mesma conta no servidor e no navegador |
 | `public/stage.js` | Desenho da partida |

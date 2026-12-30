@@ -8,6 +8,7 @@ import * as som from './audio.js';
 import { aimCamera as frameCamera, SPAN } from './camera.js';
 import * as tela from './tela.js';
 import { WHOLE, resolve, handoff, step, nearest } from './watch.js';
+import { CURSES, Herald } from './curses.js';
 import { clean, plain, random, write } from './avatar.js';
 import * as mirror from './mirror.js';
 const { play, unlock } = som;
@@ -48,6 +49,7 @@ function connect() {
       m.at = performance.now(); snaps.push(m); if (snaps.length > 40) snaps.shift(); syncClock();
       // O servidor só manda mais quando sabe que estas chegaram. Quem joga confirma junto com os comandos.
       got = m.q; if (got - acked > 2) send({ t: 'k', q: acked = got });
+      hits = playing() ? herald.read(snaps.at(-2), m, me, name) : []; if (hits.length) alarm(hits.at(-1));
       m.ev.forEach(onEvent); if (live()) ahead.fix(m, me, hall.grid, m.at); hud(m);
     }
   };
@@ -172,7 +174,7 @@ $('#houses').closest('details').addEventListener('toggle', () => document.queryS
 // ---------- avatar ----------
 // O visual do seu mago fica guardado neste aparelho. Na primeira visita, ele é sorteado. Dos outros, vale o que a sala informa.
 let own = clean(localStorage.avatar) ?? write(random()); localStorage.avatar = own;
-const looks = new Map(), self = art.figure(), chairs = new Map(); hall.avatar = id => looks.get(id);
+const looks = new Map(), self = art.figure(), chairs = new Map(); hall.avatar = id => looks.get(id); hall.badges = true;
 $('#mine').prepend(self.e); self.show({ avatar: own });
 const dress = () => mirror.open(own, code => { own = localStorage.avatar = code; self.show({ avatar: own }); send({ t: 'avatar', avatar: own }); });
 $('#mine').onclick = $('#restyle').onclick = dress; $('#seats').onclick = e => { if (e.target.closest('button')) dress(); };
@@ -277,6 +279,7 @@ function onRoom(was) {
       if (!$('#qr').src) $('#qr').src = '/qr.svg';
     }
   }
+  if (phase !== 'play') hush();
   if (phase === 'reveal' && was !== 'reveal') { reveal(mine); muster(); }
   if (phase === 'ready' && was !== 'ready') { snaps = snaps.slice(-1); number = 0; begun = false; place.textContent = THEMES[hall.theme].name; }
   if (phase === 'play' && was !== 'ready' && was !== 'play') toast(THEMES[hall.theme].name, 2200);
@@ -348,6 +351,23 @@ function begin() {
   digit.textContent = 'Valendo!'; face.classList.add('go'); faceT = setTimeout(() => { face.hidden = true; }, 900);
 }
 
+// ---------- mensagem no meio da tela ----------
+// Quando algo ruim pega você, sozinho ou com o salão todo, uma placa translúcida diz o que é e de onde veio. Ela fica 5 s,
+// sumindo aos poucos. Se outro efeito chega antes, toma o lugar na hora e a contagem recomeça. O mesmo símbolo fica sobre o
+// seu mago enquanto o efeito durar (ver curses.js e stage.js).
+const sign = el('div'), signIcon = el('i'), signName = el('strong'), signText = el('span'), herald = new Herald();
+sign.id = 'sign'; sign.hidden = true; sign.setAttribute('role', 'status'); sign.append(signIcon, signName, signText); $('#banner').before(sign);
+let hits = [], said = '', fading;   // said: o efeito que está na placa
+function alarm({ kind, name, text }) {
+  said = kind; signName.textContent = name; signText.textContent = text; sign.hidden = false; buzz([25, 50, 25]);
+  signIcon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${CURSES[kind].icon}"/></svg>`;
+  // Inteira por 1,5 s, para dar tempo de ler; daí até os 5 s, cada vez mais clara.
+  fading?.cancel(); const size = k => (calm ? 1 : k);
+  fading = sign.animate([{ opacity: 0, scale: size(.85) }, { opacity: 1, scale: size(1.05), offset: .02 }, { opacity: 1, scale: 1, offset: .04 }, { opacity: 1, scale: 1, offset: .3 }, { opacity: 0, scale: 1 }], { duration: 5000 });
+  fading.onfinish = hush;
+}
+function hush() { fading?.cancel(); fading = null; said = ''; sign.hidden = true; }
+
 let toastT;
 function toast(s, ms = 2600) { $('#toast').textContent = s; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), ms); }
 
@@ -381,7 +401,8 @@ function hud(s) {
     }
   }
   score(s);
-  const b = $('#banner'), e = s.e, show = playing() && !!(e || (s.c > 88 && s.c < 95));
+  // Enquanto a placa do meio diz o mesmo que a faixa do alto, a faixa sai.
+  const b = $('#banner'), e = s.e, show = playing() && said !== (e?.type ?? 'desaba') && !!(e || (s.c > 88 && s.c < 95));
   if (b.hidden === show) b.hidden = !show;
   if (show) {
     text(b.firstElementChild, e ? EVENTS[e.type].name : 'O salão está desabando');
@@ -415,10 +436,10 @@ function onEvent(e) {
   hall.event(e);
   if (e.k === 'hit' && e.id === me) { shake = Math.max(shake, 7); buzz(35); }
   if (e.k === 'boom') shake = Math.max(shake, 5);
-  if (e.k === 'grand') { shake = 12; toast(`${name(e.id)} lançou ${HOUSES[e.h].grand}`); }
-  if (e.k === 'take' && e.id === me) { const i = PETS[e.type] ?? ITEMS[e.type]; toast(`${i.name}: ${i.text}`); }
-  if (e.k === 'hex' && e.id === me) toast('Uma gralha embaralhou seus passos');
-  if (e.k === 'ko') { toast(e.by ? `${name(e.by)} eliminou ${name(e.id)}` : `${name(e.id)} caiu`); if (e.id === me) buzz([60, 40, 140]);
+  // O que a placa do meio já disse não se repete embaixo.
+  if (e.k === 'grand') { shake = 12; if (!hits.some(h => h.by === e.id)) toast(`${name(e.id)} lançou ${HOUSES[e.h].grand}`); }
+  if (e.k === 'take' && e.id === me) { const i = PETS[e.type] ?? ITEMS[e.type]; if (i.good !== false) toast(`${i.name}: ${i.text}`); }
+  if (e.k === 'ko') { toast(e.by ? `${name(e.by)} eliminou ${name(e.id)}` : `${name(e.id)} caiu`); if (e.id === me) { buzz([60, 40, 140]); hush(); }
     // Caiu você ou o mago que você assistia: a câmera passa a outro (ver watch.js). A escolha feita continua valendo.
     if (e.id === me || e.id === spy.id) { const S = snaps.at(-1); if (S) spy.id = handoff(S, e, me); if (e.id === me) spy.pick = false; }
   }
@@ -636,7 +657,7 @@ function adapt(raw) {
   // Um engasgo isolado não conta: precisam ser vários quadros lentos seguidos.
   if (pace.late > 3 && pace.slow > pace.all * .7) {
     const each = pace.all / pace.n; if (sharp > 1) sharp = each < .05 ? sharp - .5 : 1; else if (each > .04) sharp = .75;
-    hall.sparks = Math.min(hall.sparks, sharp > 1 ? .7 : .4); hall.lite = sharp <= 1;   // rastro curto nos feitiços (ver stage.js)
+    hall.sparks = Math.min(hall.sparks, sharp > 1 ? .7 : .4); hall.lite = sharp <= 1; body.classList.toggle('lite', hall.lite);   // rastro curto nos feitiços (ver stage.js) e placa sem vidro fosco
   }
   pace.all = pace.slow = pace.n = pace.late = 0;
 }
@@ -661,7 +682,7 @@ function frame(now) {
   if (shake > .3) { if (!calm) c.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= Math.exp(-dt * 9); }
   hall.guide = guide(S);
   hall.draw(S, t, dt, r.width, r.height);
-  if (S && playing()) hall.veil(S, t);
+  if (S && playing()) { hall.veil(S, t); hall.signs(S); }
   if (S) countdown(S.p.find(q => q.id === me && q.al), r);
   c.restore();
   if (S && live()) { markers(S, r); if (touch) sticks(S, r); }

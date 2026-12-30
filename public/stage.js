@@ -1,10 +1,12 @@
 // Desenha o salão e tudo o que acontece nele. A partida e as imagens do tutorial usam este mesmo código.
 import { W, H, CELL, COLS, ROWS, HOUSES, PETS, ITEMS, TEAMS, aimReach, boltRange } from './shared.js';
 import * as art from './art.js';
+import { CURSES, woes } from './curses.js';
 
 export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const ell = (c, x, y, a, b = a) => { c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); };
+const WOE = Object.fromEntries(Object.entries(CURSES).map(([k, w]) => [k, new Path2D(w.icon)]));
 // Até onde um mago enxerga no escuro ou na névoa. Zero quer dizer que enxerga tudo.
 export const fog = (S, p) => (p.fx.escuro ? 150 : S.e?.type === 'nevoa' && S.e.on ? 210 : 0);
 
@@ -23,9 +25,9 @@ const ZONE = { cinza: '#ff7a3c', raiz: '#a5dd5a', estrela: '#fff0a8' };
 export class Stage {
   // label(id) devolve o nome exibido sobre o mago. onStep avisa cada passo do mago "me".
   // quick: pontos da tela por unidade do salão. Acima de zero, a partida copia peças guardadas em vez de refazer as curvas.
-  // sparks: fração das faíscas, menor em aparelho lento.
+  // sparks: fração das faíscas, menor em aparelho lento. badges: mostra sobre cada mago o símbolo do que o atrapalha.
   constructor(c, label, onStep = () => {}) {
-    Object.assign(this, { c, label, onStep, avatar: () => undefined, me: 0, guide: null, theme: '', lite: false, view: { s: 1, x: 0, y: 0 }, quick: 0, sparks: calm ? 1 / 3 : 1, rows: [], age: art.age });
+    Object.assign(this, { c, label, onStep, avatar: () => undefined, me: 0, guide: null, theme: '', lite: false, badges: false, view: { s: 1, x: 0, y: 0 }, quick: 0, sparks: calm ? 1 / 3 : 1, rows: [], age: art.age });
     this.reset(new Uint8Array(COLS * ROWS));
   }
   reset(grid) {
@@ -115,7 +117,7 @@ export class Stage {
     for (const p of S.p) if (p.al) list.push([p.y + 12, p]);
     list.sort((a, b) => a[0] - b[0]);
     for (const [y, o] of list) {
-      if (typeof o !== 'number') { this.mage(o, t, dt); continue; }
+      if (typeof o !== 'number') { this.mage(o, t, dt); if (this.badges && o.id !== this.me && !o.fx.veu) this.badge(o, woes(S, o), 10); continue; }
       if (this.quick) c.drawImage(this.row(o), (l + 2) * this.k, 0, (r - l) * this.k, 66 * this.k, l, y - 62, r - l, 66);
       else art.block(c, this.theme, grid[o], o, this.masks[o], o % COLS * CELL - 2, y);
     }
@@ -224,6 +226,21 @@ export class Stage {
       if (p.pl > 3 || t * 6 % 2 > .8) { c.save(); c.translate(q.x, q.y + Math.sin(t * 5) * 3); if (p.x < q.x) c.scale(-1, 1); c.scale(1.15, 1.15); art.thing(c, p.pet, t, part); c.restore(); }
     } else trail.delete(p.id);
   }
+
+  // Os símbolos do que atrapalha o mago p, lado a lado acima do nome. r: raio. aro: mostra em volta quanto tempo falta.
+  badge(p, list, r, rim = false) {
+    if (!list.length) return;
+    const { c, part } = this, size = p.fx.mini ? .72 : p.fx.giga ? 1.4 : 1.08, z = clamp(.8 / this.view.s, 1, 1.45), gap = r * 2 + (rim ? 11 : 3);
+    c.save(); c.translate(p.x, p.y + 9 - 74 * size); c.scale(z, z); c.translate((1 - list.length) * gap / 2, -26 - r - (rim ? 5 : 0));
+    for (const [k, left] of list) {
+      if (rim) { ell(c, 0, 0, r + 4.5); c.fillStyle = '#17102b'; c.fill(); if (left) { c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(0, 0, r + 2.2, -Math.PI / 2 - left * Math.PI * 2, -Math.PI / 2); c.stroke(); } }
+      c.save(); c.scale(r / 16, r / 16); art.piece(c, part, 'ruim' + k, [-19, -19, 38, 38], c => { ell(c, 0, 0, 16); c.fillStyle = '#ff6a5e'; c.fill(); c.strokeStyle = '#17102b'; c.lineWidth = 3; c.stroke(); c.scale(.9, .9); c.translate(-12, -12); c.fillStyle = '#241433'; c.fill(WOE[k], 'evenodd'); }); c.restore();
+      c.translate(gap, 0);
+    }
+    c.restore();
+  }
+  // Os do seu mago, maiores e com o tempo, por cima da névoa e do escuro.
+  signs(S) { const p = S.p.find(q => q.id === this.me); if (p?.al) this.badge(p, woes(S, p, true), 16, true); }
 
   effects(dt) {
     const { c } = this, parts = this.parts = this.parts.filter(p => (p.t += dt) < p.life);

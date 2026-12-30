@@ -53,6 +53,20 @@ test('familiares e itens aplicam seus efeitos', () => {
   g.collect(a, { type: 'relogio' }); assert.ok(g.has(b, 'lento') && !g.has(a, 'lento'));
   g.collect(a, { type: 'tinta' }); assert.ok(g.has(a, 'tinta'));
 });
+test('nunca há mais de seis itens no chão, venham dos livros, do sorteio ou das estrelas', () => {
+  const g = arena(); for (const p of g.players) Object.assign(p, { x: 40, y: 40 }); g.think = () => {}; g.rng = () => .1;
+  for (let i = 0; i < 12; i++) { const c = 5 * COLS + 5 + i; g.grid[c] = 2; g.crateHp.set(c, 1); g.breakCrate(c); }
+  assert.equal(g.items.length, 6); g.spawnNext = 0; run(g, .1); assert.equal(g.items.length, 6);
+  g.zones.push({ id: 1, x: 900, y: 700, r: 60, born: g.clock, at: g.clock, dmg: 0, owner: 0, kind: 'estrela' }); run(g, .1); assert.equal(g.items.length, 6);
+});
+test('a hora do chá sempre traz três chás, mesmo com o chão cheio', () => {
+  for (const cheio of [0, 4, 6]) {
+    const g = arena(); for (const p of g.players) Object.assign(p, { x: 40, y: 40 }); g.think = () => {};
+    for (let i = 0; i < cheio; i++) g.drop(900 + i * 60, 700, 'vela');
+    g.bag = ['cha']; g.eventNext = g.clock + .05; run(g, .2);
+    assert.equal(g.items.filter(i => i.type === 'cha').length, 3, `${cheio} antes`); assert.equal(g.items.length, Math.min(6, cheio + 3)); assert.ok(g.items.every(i => i.until > g.clock));
+  }
+});
 test('entrada inválida não corrompe a posição', () => {
   const g = arena(); const [a] = g.players;
   g.setInput(a, { dx: 'x', dy: null, a: Infinity, f: 1 }); run(g, .2);
