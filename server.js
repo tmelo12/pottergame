@@ -92,6 +92,12 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
       }
       const p = game.player(ws.pid);
       if (!p) return;
+      if (m.t === 'leave') {
+        // O lugar fica livre na hora, e a ficha de reconexão deixa de valer.
+        game.remove(p.id); ws.pid = null; syncRoom();
+        send(ws, { t: 'left' }); ws.close(4002);
+        return;
+      }
       if (m.t === 'i') game.setInput(p, m);
       else if (m.t === 'p') game.pressKey(p, m.k);
       else if (p.id === game.host && game.phase === 'lobby') {

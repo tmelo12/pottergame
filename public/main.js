@@ -25,9 +25,11 @@ function setMap(m) {
 // ---------- conexão ----------
 function connect() {
   clearTimeout(retry);
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { ws.send(JSON.stringify({ t: 'join', name: myName, token })); $('#error').textContent = ''; };
+  // Cada conexão só responde enquanto for a atual: depois de sair da sala, a antiga não volta a mexer na tela.
+  const sock = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => { sock.send(JSON.stringify({ t: 'join', name: myName, token })); $('#error').textContent = ''; };
   ws.onmessage = e => {
+    if (sock !== ws) return;
     const m = JSON.parse(e.data);
     if (m.t === 'you') { me = hall.me = m.id; token = sessionStorage.token = m.token; urls = m.urls; full = false; beats = []; lobbyTime(m.time); }
     if (m.t === 'c') lobbyTime(m.time);
@@ -37,6 +39,7 @@ function connect() {
     if (m.t === 's') { m.at = performance.now(); snaps.push(m); if (snaps.length > 40) snaps.shift(); syncClock(); m.ev.forEach(onEvent); countdown(m); hud(m); }
   };
   ws.onclose = e => {
+    if (sock !== ws) return;
     snaps = []; som.music(null); hideCount();
     if (full || e.code === 4001) {
       if (!full) $('#error').textContent = 'Você entrou por outra aba. Esta aqui foi desconectada.';
@@ -49,6 +52,23 @@ function connect() {
 // A amostra que chegou mais rápido é a que melhor acerta o relógio.
 function lobbyTime(t) { beats.push(performance.now() - t * 1000); if (beats.length > 8) beats.shift(); lobbyAt = Math.min(...beats); }
 const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+// Sair da sala: o servidor libera o lugar e a ficha de reconexão é esquecida, para a próxima entrada ser nova.
+function leave() {
+  if ($('#confirm').open) $('#confirm').close();
+  clearTimeout(retry); token = undefined; delete sessionStorage.token;
+  const old = ws; ws = null;
+  if (old?.readyState === 1) { old.send(JSON.stringify({ t: 'leave' })); setTimeout(() => old.readyState < 2 && old.close(), 1500); }
+  else old?.close();
+  room = null; me = hall.me = 0; snaps = []; full = false; som.music(null);
+  $('#error').textContent = ''; onRoom(); toast('Você saiu da sala.');
+}
+// No meio do duelo pede confirmação, porque sair conta como eliminação.
+function quit() {
+  const mine = room?.players.find(p => p.id === me);
+  const alive = room?.phase === 'reveal' || (room?.phase === 'play' && snaps.at(-1)?.p.find(q => q.id === me)?.al);
+  if (!mine?.inMatch || !alive) { leave(); return; }
+  letGo(); soundPanel(false); $('#confirm').showModal();
+}
 document.addEventListener('visibilitychange', () => { letGo(); if (!document.hidden && room && ws?.readyState === 3) connect(); });
 
 // Relógio do servidor: o atraso de exibição cresce sozinho quando o Wi-Fi oscila.
@@ -102,6 +122,11 @@ $('#join').onsubmit = e => { e.preventDefault(); unlock(); myName = localStorage
 $('#start').onclick = () => { unlock(); send({ t: 'start' }); };
 $('#botAdd').onclick = () => send({ t: 'bot+' });
 $('#botDel').onclick = () => send({ t: 'bot-' });
+$('#leave').onclick = leave;
+$('#quit').onclick = quit;
+$('#quitYes').onclick = leave;
+$('#quitNo').onclick = () => $('#confirm').close();
+$('#confirm').addEventListener('click', e => { if (e.target === $('#confirm')) $('#confirm').close(); });
 
 $('#lobby').addEventListener('scroll', () => body.classList.toggle('reading', $('#lobby').scrollTop > 40), { passive: true });
 
@@ -126,6 +151,7 @@ function onRoom(was) {
   $('#back').textContent = $('#top span').textContent = room ? 'Voltar ao salão' : 'Entrar no salão';
   $('#join').hidden = !!room; $('#room').hidden = !room; $('#pitch').hidden = !!room;
   $('#skills').hidden = !(phase === 'play' && mine?.inMatch);
+  $('#quit').hidden = lobby; if (lobby && $('#confirm').open) $('#confirm').close();
   $('#results').hidden = phase !== 'over'; $('#reveal').hidden = phase !== 'reveal';
   if (phase !== 'count' && !(phase === 'play' && goT)) hideCount();   // o "Já!" pode ainda estar na tela
   if (phase !== 'play') { $('#banner').hidden = true; letGo(); som.mood(18000); }
@@ -239,6 +265,7 @@ function score(s) {
 // ---------- efeitos ----------
 const name = id => room?.players.find(p => p.id === id)?.name ?? '';
 function onEvent(e) {
+  if (e.k === 'quit') { play('leave'); hall.event({ ...e, k: 'ko' }); toast(`${e.name} saiu da sala`); return; }
   if (e.k !== 'over') play(e.k, { ...e, h: e.h ?? room?.players.find(p => p.id === e.id)?.house, mine: !!e.id && e.id === me });
   hall.event(e);
   if (e.k === 'hit' && e.id === me) { shake = Math.max(shake, 7); buzz(35); }
@@ -258,6 +285,7 @@ let view = hall.view, watch = 0;
 function letGo() { keys.clear(); firing = false; stick.move = stick.aim = null; }
 addEventListener('blur', letGo);
 addEventListener('keydown', e => {
+  if ($('#confirm').open) return;
   if (e.target.id === 'name' || (e.target.type === 'range' && e.code.startsWith('Arrow')) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Escape') soundPanel(false);
   if (e.code === 'KeyF' && !e.repeat) toggleFull();

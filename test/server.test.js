@@ -45,3 +45,47 @@ test('endereço mostrado: repete o da rede para quem entrou por ela e usa ENDERE
   const ws = new WebSocket(`ws://127.0.0.1:${port}`); await once(ws, 'open'); ws.send('{"t":"join","name":"Ana"}');
   assert.deepEqual(JSON.parse((await once(ws, 'message'))[0]).urls, ['http://10.0.0.5:9000']); ws.terminate();
 });
+
+test('servidor: sair da sala libera o lugar na hora, avisa os outros e a ficha antiga não volta', async t => {
+  const { server, game, wss } = createServer();
+  t.after(() => { for (const c of wss.clients) c.terminate(); server.close(); server.closeAllConnections(); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const base = `127.0.0.1:${server.address().port}`;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const open = async (token) => {
+    const ws = new WebSocket('ws://' + base); ws.log = [];
+    ws.on('message', d => ws.log.push(JSON.parse(d)));
+    await once(ws, 'open'); ws.send(JSON.stringify({ t: 'join', name: 'Mago', token }));
+    while (!ws.log.length) await once(ws, 'message');
+    return ws;
+  };
+  const cs = []; for (let i = 0; i < 6; i++) cs.push(await open());
+  const { id, token } = cs[0].log[0];
+  // No salão: o anfitrião sai, o lugar abre para o sétimo e o comando passa adiante.
+  cs[0].send('{"t":"leave"}');
+  const [code] = await once(cs[0], 'close');
+  assert.equal(code, 4002);
+  assert.ok(cs[0].log.some(m => m.t === 'left'));
+  assert.equal(game.players.length, 5);
+  assert.equal(game.host, cs[1].log[0].id);
+  await wait(60);
+  assert.ok(!cs[1].log.filter(m => m.t === 'room').at(-1).players.some(p => p.id === id));
+  const seventh = await open(); assert.equal(seventh.log[0].t, 'you');
+  // A ficha de quem saiu não devolve o lugar antigo.
+  seventh.send('{"t":"leave"}'); await once(seventh, 'close');
+  const again = await open(token); assert.notEqual(again.log[0].id, id);
+  // No duelo: quem sai é eliminado e, com um só de pé, a partida acaba.
+  for (const c of [cs[3], cs[4], cs[5], again]) c.send('{"t":"leave"}');
+  await wait(100);
+  assert.equal(game.players.length, 2);
+  cs[1].send('{"t":"start"}'); await wait(100);
+  assert.equal(game.phase, 'reveal');
+  game.phaseEnd = game.time; await wait(100);
+  assert.equal(game.phase, 'count');
+  game.phaseEnd = game.time; await wait(100);
+  assert.equal(game.phase, 'play');
+  cs[2].send('{"t":"leave"}'); await wait(200);
+  assert.equal(game.phase, 'over');
+  assert.equal(game.result.winner, cs[1].log[0].id);
+  assert.ok(cs[1].log.some(m => m.t === 's' && m.ev.some(e => e.k === 'quit' && e.name === 'Mago')));
+});

@@ -37,7 +37,13 @@
     <button id="silence" type="button">Silenciar tudo</button>
   </div>
   <button id="full" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6"/></svg><span>Tela cheia</span></button>
+  <button id="quit" type="button" aria-label="Sair da sala" title="Sair da sala" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg></button>
 </div>
+<dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+  <h2 id="confirmTitle">Sair da partida?</h2>
+  <p id="confirmText">Você fica fora deste duelo e volta para a tela inicial. Para jogar de novo, é só entrar no salão.</p>
+  <div><button id="quitYes" type="button">Sair da sala</button><button id="quitNo" class="quiet" type="button" autofocus>Continuar no duelo</button></div>
+</dialog>
 
 <section id="lobby">
   <div id="front">
@@ -56,6 +62,7 @@
           <button id="botDel" class="quiet">Remover autômato</button>
         </div>
         <p id="waiting"></p>
+        <button id="leave" class="quiet" type="button">Sair da sala</button>
       </div>
       <p id="error" role="alert"></p>
       <button id="learn" class="quiet" type="button">Como jogar</button>

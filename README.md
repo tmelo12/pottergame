@@ -27,6 +27,8 @@ Para desligar, pare o container `duelo-em-umbravale` no Docker Desktop ou rode `
 
 Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro começa o duelo e pode completar os lugares com autômatos.
 
+Quem sai da sala libera o lugar na hora. No meio do duelo, o jogo pede confirmação e quem sai conta como eliminado, sem dar ponto a ninguém. Se sobrar só um mago, ele vence.
+
 O tutorial "Como jogar" fica na tela principal, em oito passos com imagens animadas do próprio jogo.
 
 ## Controles
@@ -40,6 +42,7 @@ O tutorial "Como jogar" fica na tela principal, em oito passos com imagens anima
 | Grande feitiço, um por partida | `Q` | Botão dourado |
 | Tela cheia | `F` | Botão no alto da tela |
 | Som | `M` | Botão no alto da tela |
+| Sair da sala | Botão Sair da sala no salão, ou a porta no alto da tela durante a partida | Igual ao computador |
 
 ## O que muda a cada partida
 

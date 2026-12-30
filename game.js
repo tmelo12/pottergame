@@ -71,12 +71,18 @@ export class Game {
     const i = this.players.findLastIndex(p => p.bot);
     if (i >= 0 && this.phase === 'lobby') this.players.splice(i, 1);
   }
+  // Sai da sala, por escolha ou por ficar sem conexão. No meio do duelo, conta como eliminado sem dar
+  // ponto a ninguém; se sobrar um mago só, ele vence no próximo passo da partida.
   remove(id) {
     const p = this.player(id);
-    if (!p) return;
-    if (p.inMatch && p.alive && this.phase === 'play') this.kill(p, null);
+    if (!p) return false;
+    if (p.inMatch && p.alive && ['reveal', 'play'].includes(this.phase)) {
+      p.place = this.alive.length; p.alive = false; p.hp = 0; p.pet = null;
+      this.emit('quit', { id: p.id, name: p.name, x: p.x, y: p.y });
+    }
     this.players = this.players.filter(q => q !== p);
-    if (!this.humans.length) { this.players = []; this.phase = 'lobby'; this.reset(); }
+    if (!this.humans.length) { this.players = []; this.phase = 'lobby'; this.events = []; this.reset(); }
+    return true;
   }
 
   // ---------- partida ----------

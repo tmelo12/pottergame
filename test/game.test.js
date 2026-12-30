@@ -58,3 +58,49 @@ test('entrada inválida não corrompe a posição', () => {
   g.setInput(a, { dx: 'x', dy: null, a: Infinity, f: 1 }); run(g, .2);
   assert.ok(Number.isFinite(a.x) && Number.isFinite(a.y));
 });
+
+test('sair da sala no salão libera o lugar e passa o comando a quem chegou depois', () => {
+  const g = new Game(seeded(3));
+  const a = g.add('Ana'), b = g.add('Bia'); g.addBot();
+  assert.equal(g.host, a.id);
+  assert.equal(g.remove(a.id), true);
+  assert.equal(g.host, b.id);
+  assert.equal(g.players.length, 2);
+  for (let i = 0; i < 5; i++) assert.ok(g.add('N' + i));
+  assert.equal(g.humans.length, 6);
+  assert.equal(g.remove(999), false);
+});
+test('sair no meio do duelo elimina sem dar ponto, e quem sobra sozinho vence', () => {
+  const g = arena(3); const [a, b, c] = g.players;
+  g.events = [];
+  g.remove(a.id); g.tick(1 / 60);
+  assert.equal(g.phase, 'play');
+  assert.ok(g.events.some(e => e.k === 'quit' && e.id === a.id && e.name === 'J0'));
+  assert.ok(!g.events.some(e => e.k === 'ko'));
+  assert.equal(b.kills + c.kills, 0);
+  assert.equal(g.alive.length, 2);
+  g.remove(b.id); g.tick(1 / 60);
+  assert.equal(g.phase, 'over');
+  assert.equal(g.result.winner, c.id);
+  assert.equal(c.wins, 1);
+  assert.deepEqual(g.result.rows.map(r => r.id), [c.id]);
+});
+test('sair durante o sorteio das casas também conta, e o último humano a sair esvazia a sala', () => {
+  const g = new Game(seeded(5));
+  const a = g.add('Ana'), b = g.add('Bia'); g.addBot();
+  g.start(); assert.equal(g.phase, 'reveal');
+  g.remove(a.id);
+  assert.ok(g.events.some(e => e.k === 'quit' && e.id === a.id));
+  assert.equal(g.fighters.length, 2);
+  g.remove(b.id);
+  assert.equal(g.phase, 'lobby');
+  assert.equal(g.players.length, 0);
+  assert.equal(g.events.length, 0);
+});
+test('quem só assiste sai sem mexer na partida', () => {
+  const g = arena(2); const v = g.add('Visita');
+  assert.equal(v.inMatch, false);
+  g.events = []; g.remove(v.id); g.tick(1 / 60);
+  assert.equal(g.phase, 'play'); assert.equal(g.alive.length, 2);
+  assert.ok(!g.events.some(e => e.k === 'quit'));
+});
