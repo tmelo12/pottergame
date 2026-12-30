@@ -216,9 +216,11 @@ const INLAY = {
     for (const [x, y, n] of [[-470, -190, 7], [430, 190, 8], [40, -60, 6], [-180, 290, 4], [560, -300, 4]]) for (let i = 1; i <= n; i++) { c.lineWidth = 3.4 - i * .3; oval(c, x, y, i * 40, i * 34); c.stroke(); }
   },
 };
-export function floor(theme, k = 2) {
+// O recorte serve às imagens do tutorial, que não precisam do piso inteiro.
+export function floor(theme, k = 2, [x, y, w, h] = [0, 0, W, H]) {
   const T = THEMES[theme];
-  return make(W, H, c => {
+  return make(w, h, c => {
+    c.translate(-x, -y);
     let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
     const tint = a => { c.fillStyle = `rgba(${rnd() < .5 ? '255,255,255' : '10,0,40'},${rnd() * a})`; };
     c.fillStyle = T.floor; c.fillRect(0, 0, W, H);

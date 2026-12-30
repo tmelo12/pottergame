@@ -39,34 +39,94 @@
 </div>
 
 <section id="lobby">
-  <div class="intro">
-    <h1>Duelo em Umbravale</h1>
-    <p id="pitch">A academia de magia dentro de um relógio parado. Seis magos entram no salão, um sai.</p>
-    <form id="join">
-      <label for="name">Seu nome de mago</label>
-      <div><input id="name" maxlength="14" autocomplete="off" required><button>Entrar no salão</button></div>
-    </form>
-    <div id="room" hidden>
-      <div id="share"><img id="qr" alt="Código QR com o endereço do jogo"><p>Quem está na mesma rede entra por este endereço:<b id="address"></b></p></div>
-      <div id="hostbar">
-        <button id="start">Começar duelo</button>
-        <button id="botAdd" class="quiet">Adicionar autômato</button>
-        <button id="botDel" class="quiet">Remover autômato</button>
+  <div id="front">
+    <div class="intro">
+      <h1>Duelo em Umbravale</h1>
+      <p id="pitch">A academia de magia dentro de um relógio parado. Seis magos entram no salão, um sai.</p>
+      <form id="join">
+        <label for="name">Seu nome de mago</label>
+        <div><input id="name" maxlength="14" autocomplete="off" required><button>Entrar no salão</button></div>
+      </form>
+      <div id="room" hidden>
+        <div id="share"><img id="qr" alt="Código QR com o endereço do jogo"><p>Quem está na mesma rede entra por este endereço:<b id="address"></b></p></div>
+        <div id="hostbar">
+          <button id="start">Começar duelo</button>
+          <button id="botAdd" class="quiet">Adicionar autômato</button>
+          <button id="botDel" class="quiet">Remover autômato</button>
+        </div>
+        <p id="waiting"></p>
       </div>
-      <p id="waiting"></p>
+      <p id="error" role="alert"></p>
+      <button id="learn" class="quiet" type="button">Como jogar</button>
     </div>
-    <p id="error" role="alert"></p>
+    <ol id="seats"></ol>
   </div>
-  <ol id="seats"></ol>
-  <details id="help"><summary>Como jogar</summary>
-    <div>
-      <p class="mouse"><kbd>WASD</kbd> anda, o mouse mira e o clique lança feitiços. <kbd>E</kbd> ou botão direito deixa uma runa que explode em 1,5 segundo e também machuca você. <kbd>Espaço</kbd> dá um impulso que atravessa golpes. <kbd>Q</kbd> lança o grande feitiço da sua casa, uma única vez por partida. <kbd>F</kbd> abre em tela cheia e <kbd>M</kbd> silencia tudo.</p>
-      <p class="finger">Arraste o dedo no lado esquerdo para andar. No lado direito, segure para atirar no rival mais próximo ou arraste para mirar você mesmo. Runa deixa uma explosão de 1,5 segundo que também machuca você, Impulso atravessa golpes, e o botão dourado lança o grande feitiço da sua casa, uma única vez por partida.</p>
-      <p class="finger">Dá para jogar com o celular em pé ou deitado. Deitado, você enxerga mais do salão. Os sinais na borda da tela apontam para os rivais.</p>
-      <p>O mapa é sorteado a cada partida. Quebre as pilhas de livros para achar familiares e objetos. Depois de 90 segundos o salão começa a desabar pelas bordas.</p>
-      <ul id="codex"></ul>
-    </div>
-  </details>
+
+  <section id="guide" aria-labelledby="guideTitle">
+    <h2 id="guideTitle" tabindex="-1">Como jogar</h2>
+    <p class="lead">Do convite à vitória, em oito passos.</p>
+    <button id="still" class="quiet" type="button">Pausar imagens</button>
+    <ol id="steps">
+      <li style="--n:1">
+        <h3>Entre no salão</h3>
+        <canvas data-scene="entrar" role="img" aria-label="Um computador mostra o código QR. Um celular lê o código, a pessoa escreve o nome e toca em Entrar no salão, e o mago dela aparece na tela do computador."></canvas>
+        <p>O jogo fica aberto em um computador, e todos entram pela mesma rede. No celular, aponte a câmera para o código QR ou digite <b class="address">o endereço da sala</b> no navegador. Escreva seu nome e entre.</p>
+        <p>Quem chega primeiro começa o duelo e pode completar os lugares com autômatos.</p>
+      </li>
+      <li style="--n:2">
+        <h3>Descubra sua casa</h3>
+        <canvas data-scene="casa" role="img" aria-label="O ponteiro gira no mostrador com os símbolos das seis casas e para em uma delas. O mago ganha o chapéu da casa e o nome do seu grande feitiço."></canvas>
+        <p>No início da partida, o ponteiro gira e para em uma de seis casas. Ela dá a você uma vantagem e um grande feitiço. Paredes, livros e ambiente também são sorteados, então cada partida tem um salão diferente.</p>
+        <details><summary>Ver as seis casas</summary><ul id="houses" class="codex"></ul></details>
+      </li>
+      <li class="wide" style="--n:3">
+        <h3>Ande, mire e atire</h3>
+        <div>
+          <canvas data-scene="teclado" role="img" aria-label="No computador, as teclas W, A, S e D movem o mago enquanto o mouse mira no rival e o clique lança feitiços."></canvas>
+          <h4>No computador</h4>
+          <p><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou as setas andam. O mouse mira, e o clique lança feitiços: segure para continuar atirando. <kbd>F</kbd> abre em tela cheia, e <kbd>M</kbd> desliga o som.</p>
+        </div>
+        <div class="phone">
+          <canvas data-scene="polegares" role="img" aria-label="No celular deitado, o polegar esquerdo move o mago. O direito, parado, mira sozinho no rival mais próximo; arrastando, mira para onde a pessoa quiser."></canvas>
+          <h4>No celular</h4>
+          <p>O polegar esquerdo anda. O direito atira: parado, ele mira sozinho no rival mais próximo; arrastando, você escolhe a direção. Toque em Tela cheia antes de começar e deite o aparelho para enxergar mais.</p>
+        </div>
+      </li>
+      <li style="--n:4">
+        <h3>Atravesse golpes com o impulso</h3>
+        <canvas data-scene="impulso" role="img" aria-label="Um feitiço acerta o mago parado. No feitiço seguinte, ele usa o impulso e o atravessa sem perder vida."></canvas>
+        <p class="keys"><span><kbd>Espaço</kbd> no computador</span><span>Botão <b>Impulso</b> no celular</span></p>
+        <p>É um salto curto para onde você está andando. Durante o salto, feitiços e explosões não ferem você. Fica pronto de novo em 2,5 segundos.</p>
+      </li>
+      <li style="--n:5">
+        <h3>Arme uma runa</h3>
+        <canvas data-scene="runa" role="img" aria-label="O mago deixa uma runa no chão e se afasta. O rival entra no círculo, a runa explode, fere o rival e derruba os livros em volta."></canvas>
+        <p class="keys"><span><kbd>E</kbd> ou botão direito no computador</span><span>Botão <b>Runa</b> no celular</span></p>
+        <p>Ela fica onde você está e explode em 1,5 segundo. Fere quem estiver no círculo e derruba os livros. Saia de perto, porque a runa também machuca você. Fica pronta de novo em 2,2 segundos.</p>
+      </li>
+      <li style="--n:6">
+        <h3>Guarde o grande feitiço</h3>
+        <canvas data-scene="grande" role="img" aria-label="O mago lança o grande feitiço da casa contra dois rivais. A imagem mostra, um por vez, os seis grandes feitiços do jogo."></canvas>
+        <p class="keys"><span><kbd>Q</kbd> no computador</span><span>Botão <b>dourado</b> no celular</span></p>
+        <p>É o golpe mais forte da sua casa, e você só tem um por partida. No alto da tela, a estrela ao lado do nome mostra quem ainda não usou o seu.</p>
+      </li>
+      <li style="--n:7">
+        <h3>Procure ajuda nos livros</h3>
+        <canvas data-scene="livros" role="img" aria-label="Dois feitiços derrubam uma pilha de livros. Um familiar aparece, o mago passa por cima dele e o familiar começa a segui-lo."></canvas>
+        <p>Dois feitiços derrubam uma pilha. Às vezes aparece um familiar, que segue você por 20 segundos, ou um objeto. Passe por cima para pegar. Nem tudo ajuda: a tinta viva suja sua visão, e a geleia sonolenta deixa você lento.</p>
+        <details><summary>Ver familiares e objetos</summary><ul id="codex" class="codex"></ul></details>
+      </li>
+      <li class="wide" style="--n:8">
+        <h3>Seja o último de pé</h3>
+        <canvas data-scene="vencer" role="img" aria-label="O salão desaba pelas bordas. Um rival fica do lado de fora e cai, o outro é derrotado no centro, e aparece a frase Você venceu o duelo."></canvas>
+        <div>
+          <p>É cada um por si: vence quem continuar com vida depois que todos os outros caírem.</p>
+          <p>De tempos em tempos, o salão muda as regras por alguns segundos, com névoa, chão escorregadio ou estrelas que caem. Depois de 90 segundos, ele desaba pelas bordas, e quem fica de fora perde vida. Vá para o centro.</p>
+          <button id="back" type="button">Entrar no salão</button>
+        </div>
+      </li>
+    </ol>
+  </section>
 </section>
 
 <section id="reveal" hidden>
@@ -75,5 +135,6 @@
 </section>
 <section id="results" hidden><h2></h2><table><thead><tr><th>Mago</th><th>Eliminações</th><th>Dano</th></tr></thead><tbody></tbody></table><p>O salão reabre em instantes.</p></section>
 <script type="module" src="/main.js"></script>
+<script type="module" src="/tutorial.js"></script>
 </body>
 </html>

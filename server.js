@@ -13,7 +13,9 @@ const font = (pkg, file) => path.join(ROOT, 'node_modules/@fontsource', pkg, 'fi
 // Lista fechada: nada além destes arquivos é servido na rede.
 const FILES = {
   '/': ['public/index.html', 'text/html'], '/style.css': ['public/style.css', 'text/css'],
-  ...Object.fromEntries(['shared', 'art', 'audio', 'main'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
+  ...Object.fromEntries(['shared', 'art', 'stage', 'audio', 'main', 'tutorial'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
+  // As imagens do tutorial são duelos em miniatura: o navegador roda as mesmas regras do servidor.
+  '/game.js': ['game.js', 'text/javascript'], '/map.js': ['map.js', 'text/javascript'], '/public/shared.js': ['public/shared.js', 'text/javascript'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json'],
   '/icone-192.png': ['public/icone-192.png', 'image/png'], '/icone-512.png': ['public/icone-512.png', 'image/png'],
   '/titulo.woff2': [font('grenze-gotisch', 'grenze-gotisch-latin-600-normal.woff2'), 'font/woff2'],
@@ -39,9 +41,10 @@ export function createServer({ rng } = {}) {
     try { route = new URL(req.url, 'http://x').pathname; } catch { res.writeHead(400).end('Endereço inválido'); return; }
     if (route === '/qr.svg' && req.method === 'GET') {
       const qr = qrcode(0, 'M'); qr.addData(address()); qr.make();
-      res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' }).end(qr.createSvgTag({ cellSize: 4, margin: 12, scalable: true }));
+      res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' }).end(qr.createSvgTag({ cellSize: 4, margin: 12 }));
       return;
     }
+    if (route === '/endereco' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(address()); return; }
     const entry = FILES[route];
     if (!entry || req.method !== 'GET') { res.writeHead(404).end('Não encontrado'); return; }
     try {
