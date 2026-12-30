@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Duelo em Umbravale</title>
 <meta name="theme-color" content="#1d1236">
 <meta name="mobile-web-app-capable" content="yes">
@@ -36,6 +36,7 @@
     <button id="silence" type="button">Silenciar tudo</button>
   </div>
   <button id="full" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6"/></svg><span>Tela cheia</span></button>
+  <button id="turn" type="button" aria-pressed="false" aria-label="Deitar a tela" title="Deitar a tela"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM17.5 12h.01M7 4q-3 0-4 3M7 4 5 2.5M7 4 5.5 6"/></svg><span>Deitar</span></button>
   <button id="quit" type="button" aria-label="Sair da sala" title="Sair da sala" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg></button>
 </div>
 <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
@@ -111,7 +112,7 @@
         <div class="phone">
           <canvas data-scene="polegares" role="img" aria-label="No celular deitado, o polegar esquerdo move o mago. Toques rápidos do direito lançam feitiços no rival mais próximo. Depois, o direito arrasta, uma linha de mira aparece no chão e o feitiço sai quando o dedo solta."></canvas>
           <h4>No celular</h4>
-          <p>O polegar esquerdo anda. O direito atira de três jeitos: um toque rápido lança um feitiço no rival mais próximo; segurar parado continua atirando nele; arrastar mostra uma linha de mira no chão, e o feitiço sai quando você solta. Para desistir do tiro, volte o dedo para o centro antes de soltar. Toque em Tela cheia antes de começar e deite o aparelho para enxergar mais.</p>
+          <p>O polegar esquerdo anda. O direito atira de três jeitos: um toque rápido lança um feitiço no rival mais próximo; segurar parado continua atirando nele; arrastar mostra uma linha de mira no chão, e o feitiço sai quando você solta. Para desistir do tiro, volte o dedo para o centro antes de soltar. Toque em Tela cheia antes de começar e deite o aparelho para enxergar mais. Se ele não virar sozinho, toque em <b>Deitar</b>, no alto da tela.</p>
         </div>
       </li>
       <li style="--n:4">

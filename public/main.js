@@ -6,6 +6,7 @@ import { Ahead, Spells } from './predict.js';
 import { collide } from './walk.js';
 import * as som from './audio.js';
 import { aimCamera as frameCamera, SPAN } from './camera.js';
+import * as tela from './tela.js';
 const { play, unlock } = som;
 
 const $ = s => document.querySelector(s), body = document.body, root = document.documentElement;
@@ -124,8 +125,18 @@ addEventListener('pointerdown', e => { unlock(); if (!e.target.closest?.('#sound
 addEventListener('keydown', unlock, true);
 document.addEventListener('click', e => { if (e.target.closest('button')) { play('ui'); if (live()) document.activeElement?.blur(); } });
 for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, tools);
-function setTouch(v) { touch = v; body.classList.toggle('touch', v); }
-setTouch(touch); tools();
+function setTouch(v) { touch = v; body.classList.toggle('touch', v); tela.refresh(); }
+tela.setup(() => touch); setTouch(touch); tools();
+// Deitar a tela (ver tela.js): no Android trava na horizontal em tela cheia; no iPhone a página gira.
+function turnLabel() { const on = tela.wanted(); $('#turn').setAttribute('aria-pressed', on); $('#turn').title = on ? 'Voltar a tela em pé' : 'Deitar a tela'; }
+$('#turn').onclick = async () => {
+  const how = await tela.toggle(goFull && !installed ? () => new Promise(ok => ok(goFull.call(root, { navigationUI: 'hide' }))) : null);
+  turnLabel(); measure();
+  if (!tela.wanted()) toast('A tela volta a seguir o celular.', 2500);
+  else if (how === 'gira') toast('Deite o celular para a esquerda.', 3500);
+  else if (how === 'pronto') toast('O jogo fica deitado mesmo se você virar o celular.', 3500);
+};
+turnLabel();
 addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && !touch) setTouch(true);
   else if (e.pointerType === 'mouse' && touch && matchMedia('(any-pointer:fine)').matches) setTouch(false);
@@ -303,7 +314,7 @@ function countdown(p, r) {
   if (n !== number) {
     number = n; clearTimeout(faceT); digit.textContent = n; face.className = ''; face.hidden = false; play('count');
     // No meio da tela no computador, no alto no celular. Se ali ficar em cima do seu mago, troca.
-    const space = up => { face.classList.toggle('up', up); const f = face.getBoundingClientRect(); return p ? Math.hypot(r.left + view.x + p.x * view.s - f.x - f.width / 2, r.top + view.y + p.y * view.s - f.y - f.height / 2) - f.width / 2 : 999; };
+    const space = up => { face.classList.toggle('up', up); const f = tela.box(face); return p ? Math.hypot(r.left + view.x + p.x * view.s - f.x - f.width / 2, r.top + view.y + p.y * view.s - f.y - f.height / 2) - f.width / 2 : 999; };
     const other = space(!touch); if (space(touch) < Math.min(90, other)) space(!touch);
   }
   hand.style.rotate = `${(1 - (left % 1 || 1)) * 360}deg`;
@@ -419,16 +430,17 @@ cv.addEventListener('pointerdown', e => {
   try { cv.setPointerCapture(e.pointerId); } catch { /* ponteiro já solto */ }
   if (e.pointerType === 'touch') {
     e.preventDefault();
-    const k = e.clientX < innerWidth * .45 ? 'move' : 'aim';
-    stick[k] ??= { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, t0: performance.now(), moved: 0, shot: false };
+    const q = tela.point(e.clientX, e.clientY), k = q.x < tela.width() * .45 ? 'move' : 'aim';
+    stick[k] ??= { id: e.pointerId, ox: q.x, oy: q.y, x: 0, y: 0, t0: performance.now(), moved: 0, shot: false };
   } else if (e.button === 0) { firing = true; steer(); } else if (e.button === 2) steer('rune');
 });
 addEventListener('pointermove', e => {
-  if (e.pointerType !== 'touch') { mouse = { x: e.clientX, y: e.clientY }; return; }
+  const q = tela.point(e.clientX, e.clientY);   // no quadro, para valer também com a página girada
+  if (e.pointerType !== 'touch') { mouse = q; return; }
   for (const s of [stick.move, stick.aim]) if (s?.id === e.pointerId) {
-    let dx = e.clientX - s.ox, dy = e.clientY - s.oy; const d = Math.hypot(dx, dy), far = REACH * 1.35;
+    let dx = q.x - s.ox, dy = q.y - s.oy; const d = Math.hypot(dx, dy), far = REACH * 1.35;
     // A base acompanha o dedo, assim inverter a direção é imediato.
-    if (d > far) { s.ox += dx * (1 - far / d); s.oy += dy * (1 - far / d); dx = e.clientX - s.ox; dy = e.clientY - s.oy; }
+    if (d > far) { s.ox += dx * (1 - far / d); s.oy += dy * (1 - far / d); dx = q.x - s.ox; dy = q.y - s.oy; }
     s.x = dx / REACH; s.y = dy / REACH;
     const l = Math.hypot(s.x, s.y); if (l > AIM_ON) s.moved ||= performance.now();   // quando começou a arrastar
     s.cancel = !!s.moved && l < AIM_OFF;
@@ -545,8 +557,8 @@ function sample() {
 
 // Perguntar tamanhos e margens a cada quadro obriga o navegador a recalcular a página.
 const css = getComputedStyle(root), inset = {}; let rect;
-function measure() { rect = cv.getBoundingClientRect(); for (const k of ['sl', 'sr', 'sb']) inset[k] = parseFloat(css.getPropertyValue('--' + k)) || 0; }
-measure(); new ResizeObserver(measure).observe(cv); addEventListener('resize', measure);
+function measure() { rect = tela.box(cv); for (const k of ['sl', 'sr', 'sb']) inset[k] = parseFloat(css.getPropertyValue('--' + k)) || 0; }
+measure(); new ResizeObserver(measure).observe(cv); addEventListener('resize', measure); tela.onChange(() => { if (rect) measure(); });
 
 // Aparelho lento: menos nitidez e menos faíscas em vez de travar. Conta tempo, não quadros, para agir também em quem mal desenha.
 let prev = performance.now(), sharp = 2;

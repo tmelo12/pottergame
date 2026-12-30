@@ -65,6 +65,8 @@ Depois de 90 segundos, o salão desaba pelas bordas e empurra todos para o centr
 ![Partida no celular, com os controles de toque](docs/celular.png)
 
 - Toque em **Tela cheia** antes de começar e deite o aparelho para enxergar mais.
+- **Deitar**, no alto da tela, deixa o jogo na horizontal mesmo com o giro automático do celular desligado. No Android o aparelho trava deitado, em tela cheia. No iPhone o navegador não deixa travar, então a página gira sozinha: deite o celular para a esquerda.
+- Pinça e toque duplo não dão zoom na tela, para um toque errado não tirar o salão do lugar.
 - **iPhone:** se o botão Tela cheia mostrar um aviso, toque em Compartilhar, escolha **Adicionar à Tela de Início** e abra o jogo por lá.
 - **iPhone sem som:** veja se a chave de silencioso está ligada.
 
