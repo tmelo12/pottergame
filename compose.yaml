@@ -1,0 +1,19 @@
+name: duelo-em-umbravale
+
+services:
+  jogo:
+    build: .
+    image: duelo-em-umbravale
+    container_name: duelo-em-umbravale
+    ports:
+      - "${PORT:-7777}:7777"
+    environment:
+      # Endereço deste computador na rede, para o código QR. O atalho "Iniciar no Docker.bat" descobre sozinho.
+      ENDERECO: ${ENDERECO:-}
+    # Só liga quando alguém pede. Para o jogo voltar sempre que o Docker abrir, troque por unless-stopped.
+    restart: "no"
+    init: true
+    # O jogo só lê os próprios arquivos e fala com a rede: não precisa de mais nada.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

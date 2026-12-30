@@ -33,18 +33,24 @@ export function lanAddresses() {
   return out.sort((a, b) => b.startsWith('192.168.') - a.startsWith('192.168.'));
 }
 
-export function createServer({ rng } = {}) {
+export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
   const game = new Game(rng);
-  const address = () => `http://${lanAddresses()[0] ?? 'localhost'}:${server.address().port}`;
+  // Endereço que os outros aparelhos usam. Quem já entrou pela rede chegou por um que funciona. Em container, o jogo
+  // não enxerga a rede do computador, e quem o inicia informa ENDERECO.
+  const address = req => {
+    const host = req.headers.host ?? '';
+    if (/^[\w.-]+(:\d+)?$/.test(host) && !/^(localhost|127\.)/i.test(host)) return `http://${host}`;
+    return fixed || `http://${lanAddresses()[0] ?? 'localhost'}:${server.address().port}`;
+  };
   const server = http.createServer(async (req, res) => {
     let route;
     try { route = new URL(req.url, 'http://x').pathname; } catch { res.writeHead(400).end('Endereço inválido'); return; }
     if (route === '/qr.svg' && req.method === 'GET') {
-      const qr = qrcode(0, 'M'); qr.addData(address()); qr.make();
+      const qr = qrcode(0, 'M'); qr.addData(address(req)); qr.make();
       res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' }).end(qr.createSvgTag({ cellSize: 4, margin: 12 }));
       return;
     }
-    if (route === '/endereco' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(address()); return; }
+    if (route === '/endereco' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(address(req)); return; }
     const entry = FILES[route];
     if (!entry || req.method !== 'GET') { res.writeHead(404).end('Não encontrado'); return; }
     try {
@@ -62,7 +68,7 @@ export function createServer({ rng } = {}) {
     if (key !== roomKey) { roomKey = key; all(room); }
   };
 
-  wss.on('connection', ws => {
+  wss.on('connection', (ws, req) => {
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
     ws.on('error', () => {});
@@ -80,7 +86,7 @@ export function createServer({ rng } = {}) {
           p.token = randomUUID();
         }
         ws.pid = p.id;
-        send(ws, { t: 'you', id: p.id, token: p.token, time: game.time, urls: lanAddresses().map(a => `http://${a}:${server.address().port}`) });
+        send(ws, { t: 'you', id: p.id, token: p.token, time: game.time, urls: [address(req)] });
         send(ws, game.mapState()); send(ws, game.roomState());
         return;
       }
@@ -122,11 +128,16 @@ export function createServer({ rng } = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 7777;
+  const busy = () => { console.error(`A porta ${port} já está em uso. Feche o outro jogo ou defina PORT.`); process.exit(1); };
+  // No Windows, este programa e o Docker conseguem abrir a mesma porta, e os jogadores cairiam em salas diferentes.
+  if (await fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(700) }).then(() => true, () => false)) busy();
   const { server } = createServer();
-  server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `A porta ${port} já está em uso. Feche o outro jogo ou defina PORT.` : e.message); process.exit(1); });
+  server.on('error', e => { if (e.code === 'EADDRINUSE') busy(); console.error(e.message); process.exit(1); });
   server.listen(port, '0.0.0.0', () => {
-    console.log(`\nDuelo em Umbravale está no ar.\n  Neste computador: http://localhost:${port}`);
-    for (const a of lanAddresses()) console.log(`  Na mesma rede:    http://${a}:${port}`);
+    console.log('\nDuelo em Umbravale está no ar.');
+    if (!process.env.ENDERECO) console.log(`  Neste computador: http://localhost:${port}`);
+    const urls = process.env.ENDERECO ? [process.env.ENDERECO] : lanAddresses().map(a => `http://${a}:${port}`);
+    for (const url of urls) console.log(`  Na mesma rede:    ${url}`);
     console.log('\nCtrl+C encerra o jogo.\n');
   });
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { createServer } from '../server.js';
@@ -29,4 +30,18 @@ test('servidor: 6 conexões jogam, a 7ª é recusada, reconexão funciona e arqu
   for (const p of ['/server.js', '/../package.json', '/%2e%2e/server.js', '/package.json', '/README.md', '/.git/config', '/public/main.js', '/test/server.test.js', '/node_modules/ws/package.json']) assert.equal((await fetch('http://' + base + p)).status, 404);
   for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/game.js', '/map.js', '/public/shared.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/qr.svg']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
   assert.match(await (await fetch(`http://${base}/endereco`)).text(), new RegExp(`^http://[\\w.]+:${server.address().port}$`));
+});
+
+test('endereço mostrado: repete o da rede para quem entrou por ela e usa ENDERECO para quem abriu em localhost', async t => {
+  const { server } = createServer({ fixed: 'http://10.0.0.5:9000' });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const port = server.address().port;
+  const ask = host => new Promise(ok => http.get({ port, host: '127.0.0.1', path: '/endereco', headers: { host } }, res => { let s = ''; res.on('data', d => { s += d; }); res.on('end', () => ok(s)); }));
+  assert.equal(await ask(`localhost:${port}`), 'http://10.0.0.5:9000');
+  assert.equal(await ask(`127.0.0.1:${port}`), 'http://10.0.0.5:9000');
+  assert.equal(await ask('192.168.7.7:7777'), 'http://192.168.7.7:7777');
+  assert.equal(await ask('<b>:1'), 'http://10.0.0.5:9000');
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`); await once(ws, 'open'); ws.send('{"t":"join","name":"Ana"}');
+  assert.deepEqual(JSON.parse((await once(ws, 'message'))[0]).urls, ['http://10.0.0.5:9000']); ws.terminate();
 });
