@@ -188,6 +188,7 @@ export const FX = {
   leave: (s, o, t) => seq([70, 62], .09, (m, d) => s.pluck(o, t + d, m, .4)),
   tick: (s, o, t) => s.wood(o, t, 1900, .4),
   house: (s, o, t, e) => { const b = { brasa: 62, mare: 60, raiz: 55, vento: 67, eclipse: 58, quartzo: 69 }[e.h] ?? 60; seq([0, 7, 12, 16], .07, (d, at) => s.pluck(o, t + at, b + d, .5)); s.bell(o, t + .28, hz(b + 24), 1.5, .22); s.drum(o, t, .6); },
+  count: (s, o, t) => { s.pluck(o, t, 50, .5); s.pluck(o, t, 62, .5); s.wood(o, t, 1300, .3); },
   go: (s, o, t) => { s.drum(o, t, .9, 70); s.hiss(o, t, .5, 'highpass', 3000, 7000, .25); seq([43, 50, 55, 62, 67], .025, (m, d) => s.pluck(o, t + d, m, .42)); },
   fire: (s, o, t, e) => (CAST[e.h] ?? CAST.raiz)(s, o, t),
   hit: (s, o, t, e) => { s.osc(o, t, 'sine', 190, 65, .13, e.mine ? .75 : .45); s.hiss(o, t, .07, 'lowpass', 1800, 500, e.mine ? .6 : .35); if (e.mine) s.osc(o, t, 'square', 130, 80, .1, .14); },

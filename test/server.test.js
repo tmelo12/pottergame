@@ -28,7 +28,7 @@ test('servidor: 6 conexões jogam, a 7ª é recusada, reconexão funciona e arqu
   const { token, id } = cs[2].log[0]; cs[2].close(); await new Promise(r => setTimeout(r, 60));
   const back = await open(token); assert.equal(back.log[0].id, id);
   for (const p of ['/server.js', '/../package.json', '/%2e%2e/server.js', '/package.json', '/README.md', '/.git/config', '/public/main.js', '/test/server.test.js', '/node_modules/ws/package.json']) assert.equal((await fetch('http://' + base + p)).status, 404);
-  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/game.js', '/map.js', '/public/shared.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/qr.svg']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
+  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/walk.js', '/predict.js', '/game.js', '/map.js', '/public/shared.js', '/public/walk.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/qr.svg']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
   assert.match(await (await fetch(`http://${base}/endereco`)).text(), new RegExp(`^http://[\\w.]+:${server.address().port}$`));
 });
 
@@ -44,4 +44,46 @@ test('endereço mostrado: repete o da rede para quem entrou por ela e usa ENDERE
   assert.equal(await ask('<b>:1'), 'http://10.0.0.5:9000');
   const ws = new WebSocket(`ws://127.0.0.1:${port}`); await once(ws, 'open'); ws.send('{"t":"join","name":"Ana"}');
   assert.deepEqual(JSON.parse((await once(ws, 'message'))[0]).urls, ['http://10.0.0.5:9000']); ws.terminate();
+});
+
+const room = async (t, n) => {
+  const { server, game, wss } = createServer();
+  t.after(() => { for (const c of wss.clients) c.terminate(); server.close(); server.closeAllConnections(); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening'); const cs = [];
+  for (let i = 0; i < n; i++) {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}`); ws.log = []; ws.ack = true; ws.on('message', d => { const m = JSON.parse(d); m.at = performance.now(); ws.log.push(m); if (m.t === 's' && ws.ack) ws.send(JSON.stringify({ t: 'k', q: m.q })); });
+    await once(ws, 'open'); ws.send(JSON.stringify({ t: 'join', name: 'Mago ' + i })); while (!ws.log.length) await once(ws, 'message'); ws.id = ws.log[0].id; cs.push(ws);
+  }
+  cs[0].send('{"t":"start"}'); while (game.phase !== 'reveal') await new Promise(r => setTimeout(r, 5));
+  return { game, cs, states: ws => ws.log.filter(m => m.t === 's') };
+};
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+test('Wi-Fi travado: o servidor segura a fila e, na volta, manda só o estado mais novo, com os livros que caíram', async t => {
+  const { game, cs: [good, stuck, old], states } = await room(t, 3); old.ack = false; await pause(250);
+  stuck.ack = false; await pause(150); const got = states(stuck).at(-1).q, n = states(good).length; assert.ok(got > 0);
+  await pause(700); const held = states(stuck).at(-1).q; assert.ok(held - got <= 12, `mandou ${held - got} sem resposta`); assert.ok(states(good).length - n > 15, 'os outros seguem recebendo');
+  const books = [...game.crateHp.keys()].slice(0, 2); for (const i of books) game.breakCrate(i, 9); game.emit('hit', { id: 1, x: 0, y: 0, n: 1 }); await pause(150); assert.equal(states(stuck).at(-1).q, held);
+  stuck.ack = true; stuck.send(JSON.stringify({ t: 'k', q: held })); await pause(200); const back = states(stuck).find(m => m.q === held + 1); assert.ok(back);
+  assert.deepEqual(back.ev.filter(e => e.k === 'crate').map(e => e.i), books); assert.equal(back.ev.some(e => e.k === 'hit'), false, 'aviso velho não volta'); assert.ok(states(stuck).at(-1).q > held + 3);
+  // Página aberta antes da atualização não confirma nada e continua funcionando.
+  assert.ok(states(old).length > 25);
+});
+
+test('cada um recebe os dados do próprio mago, e o comando volta confirmado', async t => {
+  const { game, cs, states } = await room(t, 2); await pause(120);
+  for (const c of cs) { const p = game.player(c.id), { me } = states(c).at(-1); assert.deepEqual([me[2], me[3]], [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]); }
+  cs[0].send(JSON.stringify({ t: 'i', n: 7, dx: 1, dy: 0, a: 0, f: false, q: 1 })); await pause(120); assert.equal(states(cs[0]).at(-1).me[0], 7); assert.equal(states(cs[1]).at(-1).me[0], 0);
+  game.player(cs[1].id).alive = false; await pause(80); assert.equal(states(cs[1]).at(-1).me, undefined);
+  for (const bad of [{ n: 'x' }, { c: 'x', n: 1e400 }, { c: -1e9, dx: 1 }, { q: 'x', k: 'nada' }, { k: { a: 1 } }]) cs[0].send(JSON.stringify({ t: 'i', dx: 0, dy: 0, a: 0, f: false, ...bad })); await pause(80);
+  const p = game.player(cs[0].id); assert.ok(Number.isFinite(p.x + p.y + p.input.n)); assert.equal(cs[0].readyState, 1);
+});
+
+test('a contagem dura três segundos no relógio de verdade, e o horário das mensagens não oscila', async t => {
+  const { game, cs: [a], states } = await room(t, 2); await pause(80); game.phaseEnd = game.time; while (game.phase !== 'ready') await pause(4);
+  const t0 = performance.now(); while (game.phase === 'ready') await pause(4); const took = performance.now() - t0; assert.equal(game.phase, 'play'); assert.ok(Math.abs(took - 3000) < 80, `durou ${took}`); await pause(300);
+  assert.deepEqual([...new Set(a.log.filter(m => m.t === 'room').map(m => m.phase))], ['lobby', 'reveal', 'ready', 'play']);
+  const s = states(a).filter(m => m.c !== 0), off = s.map(m => m.at - m.c * 1000).sort((x, y) => x - y); assert.ok(s[0].c < -2.9 && s.at(-1).c > .1); for (let i = 1; i < s.length; i++) assert.ok(s[i].c > s[i - 1].c);
+  assert.ok(off[Math.floor(off.length * .95)] - off[0] < 12, `horário oscila ${off[Math.floor(off.length * .95)] - off[0]} ms`);
+  const rate = (s.length - 1) / (s.at(-1).at - s[0].at) * 1000; assert.ok(rate > 26 && rate < 32, `${rate} por segundo`);
 });
