@@ -2,6 +2,7 @@ import { W, H, CELL, COLS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, THEMES } fr
 import * as art from './art.js';
 import { Stage, REACH, calm, clamp, ell, fog, pad } from './stage.js';
 import * as som from './audio.js';
+import { aimCamera as frameCamera } from './camera.js';
 const { play, unlock } = som;
 
 const $ = s => document.querySelector(s), body = document.body, root = document.documentElement;
@@ -252,7 +253,7 @@ function onEvent(e) {
 // ---------- controles ----------
 const keys = new Set(), stick = { move: null, aim: null };
 let mouse = null, firing = false, aim = 0, tapUntil = 0;
-const cam = { x: W / 2, y: H / 2, s: 0 };
+const cam = { x: W / 2, y: H / 2, s: 0, id: null };
 let view = hall.view, watch = 0;
 function letGo() { keys.clear(); firing = false; stick.move = stick.aim = null; }
 addEventListener('blur', letGo);
@@ -331,7 +332,7 @@ setInterval(() => {
 }, 1000 / 40);
 
 // ---------- câmera ----------
-// Em tela grande aparece o salão inteiro. Em tela pequena a câmera chega perto e segue o seu mago.
+// Durante a partida a câmera segue o seu mago, com ele no centro da tela (ver camera.js).
 function aimCamera(r, S, dt) {
   const top = touch ? hudTop : 0, h = r.height - top, fit = Math.min(r.width / W, h / (H + SKY));
   let p = S?.p.find(q => q.id === me && q.al);
@@ -340,14 +341,9 @@ function aimCamera(r, S, dt) {
     p = S.p.find(q => q.id === watch && q.al) ?? S.p.filter(q => q.al).sort((a, b) => b.hp - a.hp)[0];
     watch = p?.id ?? 0;
   }
-  const want = p && room.phase !== 'over' ? Math.max(fit, Math.min(.62, Math.min(r.width, h) / 600)) : fit;
-  const first = !cam.s, k = first ? 1 : 1 - Math.exp(-dt * 7);
-  cam.s += (want - cam.s) * k;
-  const s = cam.s, edge = touch ? 300 : 40;
-  const axis = (v, half, lo, hi) => (half * 2 >= hi - lo - 1 ? (lo + hi) / 2 : clamp(v, lo + half - edge, hi - half + edge));
-  const tx = axis(p?.x ?? W / 2, r.width / 2 / s, 0, W), ty = axis(p?.y ?? H / 2, h / 2 / s, -SKY, H), j = first ? 1 : 1 - Math.exp(-dt * 10);
-  cam.x += (tx - cam.x) * j; cam.y += (ty - cam.y) * j; som.listen(p?.x ?? cam.x, p?.y ?? cam.y);
-  view = hall.view = { s, x: r.width / 2 - cam.x * s, y: top + h / 2 - cam.y * s };
+  const follow = p && room.phase !== 'over' ? p : null;
+  som.listen(p?.x ?? cam.x, p?.y ?? cam.y);
+  view = hall.view = frameCamera(cam, { width: r.width, top, height: h, W, H, sky: SKY, follow, dt });
 }
 
 // ---------- desenho ----------

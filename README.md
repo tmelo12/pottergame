@@ -76,7 +76,8 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `game.js` | Regras, autômatos e eventos |
 | `map.js` | Sorteio do salão |
 | `public/shared.js` | Casas, familiares, objetos, eventos e ambientes |
-| `public/main.js` | Telas, controles e câmera |
+| `public/main.js` | Telas e controles |
+| `public/camera.js` | Câmera que segue o seu mago no centro da tela |
 | `public/stage.js` | Desenho da partida |
 | `public/art.js` | Magos, familiares, pisos e paredes |
 | `public/audio.js` | Trilha e efeitos sonoros |

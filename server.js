@@ -13,7 +13,7 @@ const font = (pkg, file) => path.join(ROOT, 'node_modules/@fontsource', pkg, 'fi
 // Lista fechada: nada além destes arquivos é servido na rede.
 const FILES = {
   '/': ['public/index.html', 'text/html'], '/style.css': ['public/style.css', 'text/css'],
-  ...Object.fromEntries(['shared', 'art', 'stage', 'audio', 'main', 'tutorial'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
+  ...Object.fromEntries(['shared', 'art', 'stage', 'audio', 'main', 'tutorial', 'camera'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
   // As imagens do tutorial são duelos em miniatura: o navegador roda as mesmas regras do servidor.
   '/game.js': ['game.js', 'text/javascript'], '/map.js': ['map.js', 'text/javascript'], '/public/shared.js': ['public/shared.js', 'text/javascript'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json'],
