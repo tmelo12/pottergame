@@ -33,10 +33,10 @@ function connect() {
     if (m.t === 'full') { full = true; $('#error').textContent = 'O salão já tem seis magos. Espere alguém sair e tente de novo.'; ws.close(); }
     if (m.t === 'map') setMap(m);
     if (m.t === 'room') { const was = room?.phase; room = m; onRoom(was); }
-    if (m.t === 's') { m.at = performance.now(); snaps.push(m); if (snaps.length > 40) snaps.shift(); syncClock(); m.ev.forEach(onEvent); hud(m); }
+    if (m.t === 's') { m.at = performance.now(); snaps.push(m); if (snaps.length > 40) snaps.shift(); syncClock(); m.ev.forEach(onEvent); countdown(m); hud(m); }
   };
   ws.onclose = e => {
-    snaps = []; som.music(null);
+    snaps = []; som.music(null); hideCount();
     if (full || e.code === 4001) {
       if (!full) $('#error').textContent = 'Você entrou por outra aba. Esta aqui foi desconectada.';
       room = null; onRoom(); return;
@@ -126,6 +126,7 @@ function onRoom(was) {
   $('#join').hidden = !!room; $('#room').hidden = !room; $('#pitch').hidden = !!room;
   $('#skills').hidden = !(phase === 'play' && mine?.inMatch);
   $('#results').hidden = phase !== 'over'; $('#reveal').hidden = phase !== 'reveal';
+  if (phase !== 'count' && !(phase === 'play' && goT)) hideCount();   // o "Já!" pode ainda estar na tela
   if (phase !== 'play') { $('#banner').hidden = true; letGo(); som.mood(18000); }
   if (phase === 'lobby') som.music('lobby', () => (performance.now() - lobbyAt) / 1000);
   else if (phase === 'play') som.music('duelo', () => (sync.off === null ? null : (performance.now() - sync.off) / 1000), seed);
@@ -171,6 +172,20 @@ function reveal(mine) {
   needle.animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${end}deg)` }], { duration: calm ? 1 : 2600, easing: 'cubic-bezier(.12,.7,.2,1)', fill: 'forwards' })
     .finished.then(() => { dial.className = 'done'; play('house', { h: mine.house }); }).catch(() => {});
   if (!calm) for (let i = 0; i < 14; i++) setTimeout(() => play('tick'), 2300 * (i / 14) ** 1.9);
+}
+
+// ---------- contagem antes do duelo ----------
+// O número vem de cada snapshot (n), então se acerta sozinho para quem reconecta ou chega no meio.
+const cnt = $('#count'); let countN = 0, goT = 0;
+function showCount(s, go) {
+  const b = cnt.firstElementChild; cnt.hidden = false; cnt.classList.toggle('go', go); b.textContent = s;
+  b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse');   // o reflow reinicia a animação
+}
+function hideCount() { clearTimeout(goT); goT = countN = 0; cnt.hidden = true; }
+function countdown(s) {
+  if (room?.phase !== 'count' || s.n == null || goT) return;
+  const k = Math.max(1, Math.ceil(s.n));
+  if (k !== countN) { countN = k; showCount(k, false); play('tick'); buzz(30); }
 }
 
 let toastT;
@@ -227,6 +242,7 @@ function onEvent(e) {
   hall.event(e);
   if (e.k === 'hit' && e.id === me) { shake = Math.max(shake, 7); buzz(35); }
   if (e.k === 'boom') shake = Math.max(shake, 5);
+  if (e.k === 'go') { showCount('Já!', true); clearTimeout(goT); goT = setTimeout(hideCount, 800); }
   if (e.k === 'grand') { shake = 12; toast(`${name(e.id)} lançou ${HOUSES[e.h].grand}`); }
   if (e.k === 'take' && e.id === me) { const i = PETS[e.type] ?? ITEMS[e.type]; toast(`${i.name}: ${i.text}`); }
   if (e.k === 'hex' && e.id === me) toast('Uma gralha embaralhou seus passos');
@@ -245,11 +261,12 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') soundPanel(false);
   if (e.code === 'KeyF' && !e.repeat) toggleFull();
   if (e.code === 'KeyM' && !e.repeat) { som.setVolume('mudo', !som.volume.mudo); toast(som.volume.mudo ? 'Som desligado' : 'Som ligado', 1200); tools(); }
-  if (!playing()) return;
+  // Na contagem as direções já ficam guardadas, para quem segura uma tecla sair andando no "Já!".
+  if (!playing() && room?.phase !== 'count') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   const k = { KeyE: 'rune', Space: 'dash', ShiftLeft: 'dash', KeyQ: 'grand' }[e.code];
-  if (k && !e.repeat) send({ t: 'p', k });
+  if (k && !e.repeat && playing()) send({ t: 'p', k });
 });
 addEventListener('keyup', e => keys.delete(e.code));
 for (const t of ['contextmenu', 'dblclick']) cv.addEventListener(t, e => e.preventDefault());

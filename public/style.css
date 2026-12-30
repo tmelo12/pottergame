@@ -37,6 +37,13 @@ kbd{font:700 .85em Texto;background:var(--deep);border-bottom:2px solid #120a26;
 
 #banner{position:absolute;top:4px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;background:#1d1236b8;padding:2px 22px 6px;border-radius:4px 4px 22px 22px}
 #banner strong{display:block;font:600 30px/1.1 Titulo}
+/* Contagem antes do duelo: número grande no meio do salão, com contorno escuro para ler sobre qualquer piso. */
+#count{position:absolute;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none}
+#count b{font:600 clamp(120px,36vmin,320px)/1 Titulo;color:var(--moon);text-shadow:.03em .03em 0 #1d1236,-.03em .03em 0 #1d1236,.03em -.03em 0 #1d1236,-.03em -.03em 0 #1d1236,0 .05em .25em #0f0820d0}
+#count.go b{font-size:clamp(90px,26vmin,230px);color:var(--brass)}
+#count .pulse{animation:pulse .95s cubic-bezier(.2,.7,.3,1) both}
+#count.go .pulse{animation-duration:.8s}
+@keyframes pulse{from{transform:scale(1.7);opacity:0}22%{transform:scale(1);opacity:1}to{transform:scale(.94);opacity:.3}}
 #toast{position:fixed;z-index:6;bottom:66px;left:50%;transform:translateX(-50%);background:#1d1236e0;padding:4px 16px;border-radius:4px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center}
 #toast.on{opacity:1}
 
@@ -131,6 +138,7 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 .touch #skills [data-k=rune]{right:142px;bottom:104px}
 .touch #skills [data-k=grand]{right:56px;bottom:156px;width:70px;height:70px}
 .touch #skills [data-k=grand] svg{width:32px;height:32px}.touch #grandName{display:none}
+.touch #count{top:var(--hud)}
 .touch #banner{top:calc(var(--hud) + 2px);font-size:15px;line-height:1.25}.touch #banner strong{font-size:21px}
 .touch #toast{bottom:calc(14px + var(--sb));max-width:min(46vw,340px);width:max-content;font-size:16px;line-height:1.25}
 
@@ -154,4 +162,4 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
   #seats{gap:8px;margin-top:36px}#seats canvas{max-width:84px}#seats strong{font-size:16px}#seats span{font-size:14px}
   #dial{width:min(72vh,38vw)}
 }
-@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}#count .pulse{animation:none}}

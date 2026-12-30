@@ -6,6 +6,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const num = v => (Number.isFinite(v) ? v : 0);
 const r1 = v => Math.round(v * 10) / 10;
+// Segundos de contagem (3, 2, 1) entre a revelação das casas e o início da partida
+export const COUNTDOWN = 3;
 
 export class Game {
   constructor(rng = Math.random) {
@@ -261,7 +263,9 @@ export class Game {
   tick(dt) {
     this.time += dt;
     for (const p of this.humans) if (!p.connected && this.time - p.lostAt > (this.phase === 'lobby' ? 4 : 15)) this.remove(p.id);
-    if (this.phase === 'reveal' && this.time >= this.phaseEnd) { this.phase = 'play'; this.emit('go'); }
+    if (this.phase === 'reveal' && this.time >= this.phaseEnd) { this.phase = 'count'; this.phaseEnd = this.time + COUNTDOWN; }
+    // Na contagem ninguém se mexe: step só roda em 'play'
+    else if (this.phase === 'count' && this.time >= this.phaseEnd) { this.phase = 'play'; this.emit('go'); }
     else if (this.phase === 'over' && this.time >= this.phaseEnd) {
       this.phase = 'lobby';
       for (const p of this.players) p.inMatch = false;
@@ -537,6 +541,7 @@ export class Game {
       i: this.items.map(i => [i.id, i.x, i.y, i.type, left(i.until)]),
       e: this.event && { type: this.event.type, on: this.event.on, left: left(this.event.on ? this.event.end : this.event.at), a: Math.round(this.eventAngle * 1000) / 1000 },
       ev: this.events };
+    if (this.phase === 'count') s.n = Math.max(0, Math.round((this.phaseEnd - this.time) * 100) / 100);
     this.events = [];
     return s;
   }
