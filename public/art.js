@@ -1,5 +1,5 @@
 // Toda a arte do jogo é desenhada aqui, por código. Nenhuma imagem externa é usada.
-import { W, H, CELL, HOUSES, THEMES } from './shared.js';
+import { W, H, CELL, COLS, HOUSES, THEMES } from './shared.js';
 const INK = '#17102b', BRASS = '#d9a441';
 export const iconPath = Object.fromEntries(Object.entries(HOUSES).map(([k, h]) => [k, new Path2D(h.icon)]));
 
@@ -7,6 +7,30 @@ const shape = (c, fill, lw = 2.5) => { c.fillStyle = fill; c.fill(); if (lw) { c
 const poly = (c, pts) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
 const oval = (c, x, y, a, b = a, r = 0) => { c.beginPath(); c.ellipse(x, y, a, b, r, 0, 7); };
 const path = (c, d) => { const p = new Path2D(d); return (fill, lw = 2.5) => { c.fillStyle = fill; c.fill(p); if (lw) { c.strokeStyle = INK; c.lineWidth = lw; c.lineJoin = 'round'; c.stroke(p); } }; };
+
+// ---------- peças guardadas ----------
+// Refazer as curvas a cada quadro pesa em celular. Na partida, cada peça é pintada uma vez, com k pontos por unidade,
+// e depois só copiada. Ficam todas em poucas folhas grandes: assim a placa de vídeo copia várias de uma vez.
+// Sem as folhas (part vazio), a peça é desenhada na hora, como no tutorial.
+const TAU = Math.PI * 2, make = (w, h, fn, k = 2) => { const e = document.createElement('canvas'); e.width = w * k; e.height = h * k; const c = e.getContext('2d'); c.scale(k, k); fn(c); return e; };
+export function print(k) {
+  const size = k > 2 ? 2048 : 1024, spots = new Map(), sheets = []; let x = 0, y = size, tall = 0;
+  const part = (c, key, [bx, by, bw, bh], fn) => {
+    let s = spots.get(key);
+    if (!s) {
+      const w = Math.ceil(bw * k), h = Math.ceil(bh * k); if (w > size) { fn(c); return; }
+      if (x + w > size) { x = 0; y += tall + 2; tall = 0; }
+      if (y + h > size) { const e = document.createElement('canvas'); e.width = e.height = size; sheets.push(e.getContext('2d')); x = y = tall = 0; }
+      const m = sheets.at(-1); m.save(); m.beginPath(); m.rect(x, y, w, h); m.clip(); m.translate(x, y); m.scale(k, k); m.translate(-bx, -by); fn(m); m.restore();
+      spots.set(key, s = [m.canvas, x, y, w, h]); x += w + 2; tall = Math.max(tall, h);
+    }
+    if (!part.quiet) c.drawImage(s[0], s[1], s[2], s[3], s[4], bx, by, s[3] / k, s[4] / k);
+  };
+  return Object.assign(part, { k, quiet: false, free() { for (const m of sheets) m.canvas.width = m.canvas.height = 0; } });
+}
+export const piece = (c, part, key, box, fn) => (part ? part(c, key, box, fn) : fn(c));
+// Animação que se repete: n quadros guardados por volta, w radianos por segundo. Devolve o quadro e o instante dele.
+const still = ([n, w], t) => { const i = Math.floor(t * w / TAU * n) % n; return [i, i * TAU / w / n]; };
 
 // Cada casa tem uma silhueta de chapéu própria, reconhecível sem depender da cor.
 const HATS = {
@@ -42,27 +66,33 @@ const HATS = {
     }
   },
 };
-const GRAY = { color: '#777ba8', dark: '#484c78' };
+const GRAY = { color: '#777ba8', dark: '#484c78' }, SPIN = { brasa: [8, 7], vento: [24, 6] };
 
-export function wizard(c, { house, a = 0, t = 0, walk = 0, flash = false, seed = 0 }) {
+export function wizard(c, { house, a = 0, t = 0, walk = 0, flash = false, seed = 0 }, part) {
   const h = HOUSES[house] ?? GRAY, side = Math.cos(a) < 0 ? -1 : 1, hop = Math.abs(Math.sin(walk)) * 4;
   c.save(); c.translate(0, -hop);
   const staff = () => {
     c.save(); c.translate(Math.cos(a) * 15, -10 + Math.sin(a) * 9); c.rotate(a);
-    c.strokeStyle = INK; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(-8, 0); c.lineTo(15, 0); c.stroke();
-    c.strokeStyle = '#b98556'; c.lineWidth = 3; c.stroke(); oval(c, 18, 0, 5); shape(c, flash ? '#fff' : h.color, 2); c.restore();
+    piece(c, part, `cajado${house}${flash}`, [-14, -8, 40, 16], c => {
+      c.strokeStyle = INK; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(-8, 0); c.lineTo(15, 0); c.stroke();
+      c.strokeStyle = '#b98556'; c.lineWidth = 3; c.stroke(); oval(c, 18, 0, 5); shape(c, flash ? '#fff' : h.color, 2);
+    });
+    c.restore();
   };
   if (Math.sin(a) < -.2) staff();
-  const sway = Math.sin(walk) * 2;
-  path(c, `M-10 -20C-16 -10 -19 -2 ${-18 + sway} 3Q-9 7 0 4T${18 + sway} 3C19 -2 16 -10 10 -20Z`)(flash ? '#fff' : h.dark);
-  path(c, `M-5 -18L${-7 + sway} 4Q0 6 ${7 + sway} 4L5 -18Z`)(h.color, 0);
-  c.fillStyle = BRASS; c.fillRect(-11, -13, 22, 3.5);
-  oval(c, 0, -22, 14, 12); shape(c, flash ? '#fff' : ['#f2c9a0', '#a86f4a', '#e0a878', '#6f4632'][seed % 4]);
-  const blink = (t + seed * 1.7) % 4 < .12 ? .6 : 3.4, ex = Math.cos(a) * 4, ey = Math.sin(a) * 2;
-  c.fillStyle = INK;
-  for (const s of [-5, 5]) { oval(c, s + ex, -20 + ey, 2.2, blink); c.fill(); }
+  const sway = part ? Math.round(Math.sin(walk) * 2) : Math.sin(walk) * 2;
+  piece(c, part, `corpo${house}${seed % 4}${sway}${flash}`, [-24, -38, 48, 48], c => {
+    path(c, `M-10 -20C-16 -10 -19 -2 ${-18 + sway} 3Q-9 7 0 4T${18 + sway} 3C19 -2 16 -10 10 -20Z`)(flash ? '#fff' : h.dark);
+    path(c, `M-5 -18L${-7 + sway} 4Q0 6 ${7 + sway} 4L5 -18Z`)(h.color, 0);
+    c.fillStyle = BRASS; c.fillRect(-11, -13, 22, 3.5);
+    oval(c, 0, -22, 14, 12); shape(c, flash ? '#fff' : ['#f2c9a0', '#a86f4a', '#e0a878', '#6f4632'][seed % 4]);
+  });
+  const blink = (t + seed * 1.7) % 4 < .12 ? .6 : 3.4;
+  c.save(); c.translate(Math.cos(a) * 4, Math.sin(a) * 2);
+  piece(c, part, 'olhos' + blink, [-9, -25, 18, 10], c => { c.fillStyle = INK; for (const s of [-5, 5]) { oval(c, s, -20, 2.2, blink); c.fill(); } }); c.restore();
   c.save(); c.scale(side, 1);
-  if (HATS[house]) HATS[house](c, h, t); else path(c, 'M-17 -24C-20 -42 -8 -52 0 -54S20 -42 17 -24Q0 -36 -17 -24Z')(h.dark);
+  const [turn, at] = part ? still(SPIN[house] ?? [1, 1], t) : [0, t];
+  piece(c, part, `chapeu${house}${turn}`, [-30, -70, 60, 50], c => { if (HATS[house]) HATS[house](c, h, at); else path(c, 'M-17 -24C-20 -42 -8 -52 0 -54S20 -42 17 -24Q0 -36 -17 -24Z')(h.dark); });
   c.restore();
   if (Math.sin(a) >= -.2) staff();
   c.restore();
@@ -122,14 +152,59 @@ export const ITEM_ART = {
   tinta(c, t) { path(c, 'M-15 5Q-19 -6 -7 -7Q-3 -16 5 -9Q18 -10 14 1Q19 11 7 10Q-2 16 -6 10Q-14 13 -15 5Z')('#0d0820', 0); for (const x of [-4, 5]) { oval(c, x, -1, 3, (t % 3 < .15) ? .5 : 3.5); shape(c, '#c9b7ff', 0); } },
   geleia(c, t) { const s = Math.sin(t * 3) * 2; path(c, `M-16 9Q-15 ${-10 - s} 0 ${-10 - s}T16 9Q0 14 -16 9Z`)('#d86bc9', 2); c.strokeStyle = INK; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-8, 1); c.lineTo(-3, 1); c.moveTo(3, 1); c.lineTo(8, 1); c.stroke(); },
 };
-export function thing(c, type, t) { (PET_ART[type] ?? ITEM_ART[type])?.(c, t); }
-
-const make = (w, h, fn, k = 2) => { const e = document.createElement('canvas'); e.width = w * k; e.height = h * k; const c = e.getContext('2d'); c.scale(k, k); fn(c); return e; };
+const LOOP = { coruja: [16, 9], dragao: [16, 11], sapo: [16, 4], lesma: [16, 3], gralha: [16, 12], raposa: [16, 6], cha: [16, 4], espelho: [16, 2], vela: [16, 9], geleia: [16, 3], bolo: [24, TAU / 6] };
+export function thing(c, type, t, part) {
+  const draw = PET_ART[type] ?? ITEM_ART[type]; if (!draw) return;
+  if (!part) { draw(c, t); return; }
+  // A tinta só pisca: dois quadros bastam.
+  const [i, at] = type === 'tinta' ? (t % 3 < .15 ? [0, 0] : [1, 1]) : still(LOOP[type] ?? [1, 1], t);
+  part(c, type + i, [-24, -24, 48, 48], c => draw(c, at));
+}
+// Pinta de antemão o que a partida costuma usar, para nada engasgar no meio do duelo.
+export function warm(part, mages) {
+  const c = make(1, 1, () => {}).getContext('2d'), each = ([n, w], fn) => { for (let i = 0; i < n; i++) fn((i + .5) * TAU / w / n); };
+  part.quiet = true;
+  for (const { h, id, name } of mages) {
+    for (const flash of [false, true]) for (let s = -2; s < 3; s++) wizard(c, { house: h, walk: Math.asin(s / 2), seed: id, flash }, part);
+    each(SPIN[h] ?? [1, 1], t => wizard(c, { house: h, t, seed: id }, part)); bolt(c, '', h, part); words(c, name, 17, 4, '#fff', part);
+  }
+  for (const type of Object.keys({ ...PET_ART, ...ITEM_ART })) { each(LOOP[type] ?? [1, 1], t => thing(c, type, t, part)); }
+  thing(c, 'tinta', 0, part); for (const pet of [false, true]) halo(c, pet, 0, part);
+  part.quiet = false;
+}
+export function halo(c, pet, t, part) {
+  const R = 25, disc = c => { oval(c, 0, 0, R); c.fillStyle = pet ? '#ffe08a45' : '#ffffff2e'; c.fill(); }, pen = c => { c.strokeStyle = '#ffe08a'; c.lineWidth = 2.5; };
+  if (!part) { disc(c); if (pet) { pen(c); c.setLineDash([6, 5]); c.lineDashOffset = -t * 14; c.stroke(); } return; }
+  part(c, 'halo' + pet, [-28, -28, 56, 56], disc);
+  if (pet) { c.save(); c.rotate(t * 14 / R); part(c, 'aro', [-28, -28, 56, 56], c => { pen(c); c.setLineDash([TAU * R / 14 * 6 / 11, TAU * R / 14 * 5 / 11]); oval(c, 0, 0, R); c.stroke(); }); c.restore(); }
+}
+export function bolt(c, kind, house, part) {
+  const col = HOUSES[house].color;
+  const draw = kind === 'caco' ? c => { poly(c, [[13, 0], [0, 6], [-9, 0], [0, -6]]); c.fillStyle = col; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
+    : c => { c.globalAlpha = .45; c.fillStyle = col; c.beginPath(); c.moveTo(4, -7); c.lineTo(-30, 0); c.lineTo(4, 7); c.fill(); c.globalAlpha = 1; oval(c, 3, 0, 8); c.fill(); c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); oval(c, 4, 0, 4); c.fillStyle = '#fff'; c.fill(); };
+  piece(c, part, (kind === 'caco' ? 'caco' : 'raio') + house, [-32, -12, 48, 24], draw);
+}
+// Texto com contorno, centralizado em x = 0 e apoiado em y = 0.
+export function words(c, text, size, edge, color, part) {
+  const draw = c => { c.font = `700 ${size}px Texto`; c.textAlign = 'center'; c.lineWidth = edge; c.lineJoin = 'round'; c.strokeStyle = INK; c.strokeText(text, 0, 0); c.fillStyle = color; c.fillText(text, 0, 0); };
+  if (!part) { draw(c); return; }
+  const w = Math.ceil(text.length * size * .5 + edge + 2) * 2, h = Math.ceil(size * .8) * 2;
+  part(c, `texto${size}${color}${text}`, [-w / 2, -Math.ceil(size * 1.1), w, h], draw);
+}
+// Aviso na borda da tela: seta na direção a e o símbolo de quem está para lá.
+// name separa marcas da mesma cor com símbolos diferentes (nos times, rivais do mesmo time têm casas diferentes).
+export function marker(c, a, col, icon, part, rule = 'nonzero', name = '') {
+  c.save(); c.rotate(a); piece(c, part, 'seta' + col, [6, -12, 18, 24], c => { poly(c, [[20, 0], [9, -9], [9, 9]]); c.fillStyle = col; c.fill(); }); c.restore();
+  piece(c, part, 'marca' + col + name, [-16, -16, 32, 32], c => {
+    oval(c, 0, 0, 13); c.fillStyle = '#1d1236'; c.fill(); c.strokeStyle = col; c.lineWidth = 2.5; c.stroke(); c.fillStyle = col;
+    if (icon) { c.scale(.66, .66); c.translate(-12, -12); c.fill(icon, rule); } else { oval(c, 0, 0, 5); c.fill(); }
+  });
+}
 
 // Livros: sempre as mesmas encadernações antigas, na mesma ordem. Só o alinhamento da pilha varia.
 const BOOK = { couro: '#80583b', couroEscuro: '#5e3f2a', vinho: '#66312f', garrafa: '#35503d', papel: '#d8c8a0', ouro: '#b9954f' };
 export const bookColors = [BOOK.couro, BOOK.papel, BOOK.vinho, BOOK.garrafa];
-export const crates = [[0, 1.5, -1], [-1.5, 1, .5], [1, -1.5, 1]].map(off => make(44, 56, c => {
+const PILES = [[0, 1.5, -1], [-1.5, 1, .5], [1, -1.5, 1]], books = off => make(44, 56, c => {
   c.fillStyle = '#0003'; c.fillRect(3, 46, 39, 8);
   const spine = (x, y, w, col) => {
     c.beginPath(); c.roundRect(x, y, w, 11, 2); shape(c, col, 2);
@@ -142,7 +217,7 @@ export const crates = [[0, 1.5, -1], [-1.5, 1, .5], [1, -1.5, 1]].map(off => mak
   const t = 4 + off[2]; spine(t, 23, 35, BOOK.couroEscuro);
   c.beginPath(); c.roundRect(t, 7, 35, 17, 2); shape(c, BOOK.couro, 2);
   c.strokeStyle = BOOK.ouro; c.lineWidth = 1.4; c.strokeRect(t + 4, 10.5, 27, 10); poly(c, [[t + 17.5, 12], [t + 21, 15.5], [t + 17.5, 19], [t + 14, 15.5]]); c.fillStyle = BOOK.ouro; c.fill();
-}));
+});
 
 // Paredes: células vizinhas se emendam. mask: 1 norte, 2 leste, 4 sul, 8 oeste.
 const DECO = {
@@ -152,7 +227,7 @@ const DECO = {
   terraco(c) { path(c, 'M4 28Q7 14 17 15Q24 5 31 14Q38 17 36 28Q20 34 4 28Z')('#ffffff', 0); path(c, 'M8 28Q20 33 34 27Q28 24 20 26Q13 23 8 28Z')('#bccbe6', 0); },
   cisterna(c, T) { c.strokeStyle = T.trim; c.lineWidth = 2; for (const r of [4, 9, 13]) { oval(c, 20, 20, r, r * .8); c.stroke(); } },
 };
-const walls = new Map();
+const walls = new Map(), crate = n => { if (!walls.has(n)) walls.set(n, books(PILES[n])); return walls.get(n); };
 export function wall(theme, mask, deco) {
   const key = theme + mask + deco;
   if (!walls.has(key)) walls.set(key, make(44, 66, c => {
@@ -171,6 +246,30 @@ export function wall(theme, mask, deco) {
     if (!w) { c.moveTo(0, 0); c.lineTo(0, foot); } if (!e) { c.moveTo(40, 0); c.lineTo(40, foot); } c.stroke();
   }));
   return walls.get(key);
+}
+
+// Ao trocar de aplicativo, o celular pode derrubar a placa de vídeo, e as imagens guardadas somem. Esquecer todas faz
+// cada uma ser pintada de novo no próximo uso.
+export let age = 0;
+export function forget() { walls.clear(); age++; }
+
+// Uma parede ou pilha de livros da célula i, com a base em y.
+export function block(c, theme, v, i, mask, x, y) {
+  if (v === 1) c.drawImage(wall(theme, mask, !mask || (i % COLS * 7 + (Math.floor(i / COLS) + 1) * 5) % 3 === 0), x, y - 62, 44, 66); else c.drawImage(crate(i % 3), x, y - 53, 44, 56);
+}
+// A fileira inteira em uma imagem só. Aproveita a tela "e" quando já existe.
+export function row(e, j, theme, grid, masks, k) {
+  e ??= document.createElement('canvas'); const w = (W + 4) * k, h = 66 * k, c = e.getContext('2d');
+  if (e.width !== w || e.height !== h) { e.width = w; e.height = h; } else { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); }
+  c.setTransform(k, 0, 0, k, 2 * k, 0); for (let x = 0, i = j * COLS; x < COLS; x++, i++) if (grid[i]) block(c, theme, grid[i], i, masks[i], x * CELL - 2, 62);
+  return e;
+}
+// Refaz só o pedaço da fileira em volta da célula i, de onde um livro sumiu.
+export function mend(e, i, theme, grid, masks, k) {
+  const c = e.getContext('2d'), x = i % COLS, l = x * CELL - 2;
+  c.save(); c.beginPath(); c.rect(l, 0, 44, 66); c.clip(); c.clearRect(l, 0, 44, 66);
+  for (let n = Math.max(0, x - 1); n < Math.min(COLS, x + 2); n++) { const q = i - x + n; if (grid[q]) block(c, theme, grid[q], q, masks[q], n * CELL - 2, 62); }
+  c.restore();
 }
 
 const ring = (c, r, w) => { c.lineWidth = w; oval(c, 0, 0, r); c.stroke(); };

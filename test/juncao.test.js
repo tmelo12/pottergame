@@ -9,7 +9,7 @@ const until = (g, phase) => { for (let i = 0; i < 60 * 30 && g.phase !== phase; 
 
 test('junção: quem sai durante a contagem conta como eliminado, e o último de pé vence ao começar', () => {
   const g = new Game(seeded(3)); g.add('Ana'); g.add('Bia'); g.add('Caio');
-  assert.ok(g.start()); until(g, 'count');
+  assert.ok(g.start()); until(g, 'ready');
   const [a, b, c] = g.players;
   g.remove(b.id);
   assert.ok(g.events.some(e => e.k === 'quit' && e.id === b.id));

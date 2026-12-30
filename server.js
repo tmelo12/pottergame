@@ -13,9 +13,10 @@ const font = (pkg, file) => path.join(ROOT, 'node_modules/@fontsource', pkg, 'fi
 // Lista fechada: nada além destes arquivos é servido na rede.
 const FILES = {
   '/': ['public/index.html', 'text/html'], '/style.css': ['public/style.css', 'text/css'],
-  ...Object.fromEntries(['shared', 'art', 'stage', 'audio', 'main', 'tutorial', 'camera'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
+  ...Object.fromEntries(['shared', 'walk', 'predict', 'art', 'stage', 'audio', 'main', 'tutorial', 'camera'].map(n => [`/${n}.js`, [`public/${n}.js`, 'text/javascript']])),
   // As imagens do tutorial são duelos em miniatura: o navegador roda as mesmas regras do servidor.
   '/game.js': ['game.js', 'text/javascript'], '/map.js': ['map.js', 'text/javascript'], '/public/shared.js': ['public/shared.js', 'text/javascript'],
+  '/public/walk.js': ['public/walk.js', 'text/javascript'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json'],
   '/icone-192.png': ['public/icone-192.png', 'image/png'], '/icone-512.png': ['public/icone-512.png', 'image/png'],
   '/titulo.woff2': [font('grenze-gotisch', 'grenze-gotisch-latin-600-normal.woff2'), 'font/woff2'],
@@ -69,8 +70,9 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
   };
 
   wss.on('connection', (ws, req) => {
-    ws.alive = true;
-    ws.on('pong', () => { ws.alive = true; });
+    // sent e got: mensagens de estado enviadas e confirmadas. ev: avisos que ainda não foram. trip: tempos de ida e volta.
+    Object.assign(ws, { alive: true, sent: 0, got: null, ev: [], held: 0, trip: [] });
+    ws.on('pong', d => { ws.alive = true; const ms = performance.now() - Number(d.toString()); if (game.phase === 'play' && ms >= 0) ws.trip.push(ms); });
     ws.on('error', () => {});
     ws.on('message', data => {
       let m;
@@ -92,6 +94,7 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
       }
       const p = game.player(ws.pid);
       if (!p) return;
+      if (Number.isInteger(m.q)) ws.got = Math.min(m.q, ws.sent);
       if (m.t === 'leave') {
         // O lugar fica livre na hora, e a ficha de reconexão deixa de valer.
         game.remove(p.id); ws.pid = null; syncRoom();
@@ -115,22 +118,52 @@ export function createServer({ rng, fixed = process.env.ENDERECO } = {}) {
     });
   });
 
-  let last = performance.now(), acc = 0, odd = false;
-  const loop = setInterval(() => {
-    const now = performance.now();
-    acc += Math.min(.25, (now - last) / 1000); last = now;
-    let ran = false;
-    while (acc >= 1 / 60) {
-      acc -= 1 / 60; game.tick(1 / 60); ran = true; odd = !odd;
-      if (odd && game.phase !== 'lobby') { syncRoom(); all(game.snapshot()); }
+  // O estado da partida, para cada aparelho. Cada um confirma o que recebeu. Com LATE mensagens sem confirmar, o Wi-Fi dele
+  // travou: mandar mais só faria fila, e ele veria o jogo atrasado. Então espera, e depois manda só o estado mais novo.
+  const LATE = 12;
+  const tell = () => {
+    const { ev, ...state } = game.snapshot(), body = JSON.stringify(state).slice(0, -1);
+    for (const ws of wss.clients) {
+      if (ws.readyState !== 1 || !ws.pid) continue;
+      if (ws.got === null ? ws.bufferedAmount > 1e6 : ws.sent - ws.got >= LATE) {
+        // Dos avisos antigos, só os livros que caíram ainda importam: eles mudam o salão.
+        ws.held++; ws.ev = [...ws.ev.filter(e => e.k === 'crate'), ...ev]; continue;
+      }
+      const p = game.player(ws.pid), own = p?.inMatch && p.alive ? `,"me":${JSON.stringify(game.selfState(p))}` : '';
+      ws.send(`${body},"q":${++ws.sent},"ev":${JSON.stringify([...ws.ev, ...ev])}${own}}`); ws.ev = [];
     }
-    if (ran) syncRoom();
+  };
+  const report = () => {
+    const rows = [...wss.clients].filter(ws => ws.trip.length).map(ws => {
+      const v = ws.trip.sort((a, b) => a - b), q = k => Math.round(v[Math.floor((v.length - 1) * k)]);
+      return `${game.player(ws.pid)?.name}: ${q(.5)} ms (pior ${q(1)} ms${ws.held ? `, ${ws.held} mensagens seguradas` : ''})`;
+    });
+    if (rows.length) console.log('Conexão na partida, ida e volta. ' + rows.join('; '));
+    for (const ws of wss.clients) { ws.trip = []; ws.held = 0; }
+  };
+
+  let last = performance.now(), due = 0;
+  const loop = setInterval(() => {
+    // Cada volta avança exatamente o tempo que passou. O horário de cada mensagem é o verdadeiro, e o navegador não
+    // confunde a irregularidade do temporizador com oscilação do Wi-Fi.
+    const now = performance.now(), dt = Math.min(.25, (now - last) / 1000), steps = Math.max(1, Math.ceil(dt * 60 - .1)), was = game.phase;
+    last = now;
+    for (let i = 0; i < steps; i++) game.tick(dt / steps);
+    syncRoom();
+    if (was === 'play' && game.phase === 'over') report();
+    if (game.phase === 'lobby' || now < due) return;
+    due = Math.max(due + 1000 / 30, now + 20); tell();
   }, 8);
   // Horário do servidor, para a trilha do lobby tocar junta em todos os aparelhos.
   const hour = setInterval(() => { if (game.phase === 'lobby') all({ t: 'c', time: Math.round(game.time * 1000) / 1000 }); }, 1000);
+  let round = 0;
   const beat = setInterval(() => {
-    for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
-  }, 5000);
+    round++;
+    for (const ws of wss.clients) {
+      if (round % 5 === 0) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; }
+      ws.ping(String(performance.now()));
+    }
+  }, 1000);
   server.on('close', () => { clearInterval(loop); clearInterval(beat); clearInterval(hour); });
   return { server, game, wss };
 }

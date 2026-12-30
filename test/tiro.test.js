@@ -56,7 +56,7 @@ test('tiro: o tiro único é ignorado fora da partida, por quem caiu e sem dire�
   const g = arena(); const [a] = g.players;
   g.pressKey(a, 'shot', 'x'); g.pressKey(a, 'shot'); g.pressKey(a, 'shot', NaN);
   assert.equal(a.press.shot, undefined);
-  g.phase = 'count'; g.pressKey(a, 'shot', 0); assert.equal(a.press.shot, undefined);
+  g.phase = 'ready'; g.pressKey(a, 'shot', 0); assert.equal(a.press.shot, undefined);
   g.phase = 'play'; a.alive = false; g.pressKey(a, 'shot', 0); assert.equal(a.press.shot, undefined);
 });
 

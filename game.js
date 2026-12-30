@@ -1,13 +1,15 @@
 import { W, H, CELL, COLS, ROWS, MAX_PLAYERS, HOUSES, PETS, ITEMS, EVENTS, BOLT } from './public/shared.js';
+import { cell, collide, has, radius, walk, COOL } from './public/walk.js';
 import { generateMap, BOOKS } from './map.js';
 
-const CX = W / 2, CY = H / 2, R = 15;
+const CX = W / 2, CY = H / 2;
+export const COUNT = 3;   // segundos de contagem antes de o duelo valer
+const LATE = .4;   // até quantos segundos um comando atrasado ainda vale desde a hora em que foi dado
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const num = v => (Number.isFinite(v) ? v : 0);
 const r1 = v => Math.round(v * 10) / 10;
-// Segundos de contagem (3, 2, 1) entre a revelação das casas e o início da partida
-export const COUNTDOWN = 3;
+const pose = p => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy, kx: p.kx, ky: p.ky, dashAt: p.dashAt, dashUntil: p.dashUntil, dvx: p.dvx, dvy: p.dvy, press: { ...p.press } });
 
 export class Game {
   constructor(rng = Math.random) {
@@ -78,7 +80,7 @@ export class Game {
   remove(id) {
     const p = this.player(id);
     if (!p) return false;
-    if (p.inMatch && p.alive && ['reveal', 'count', 'play'].includes(this.phase)) {
+    if (p.inMatch && p.alive && ['reveal', 'ready', 'play'].includes(this.phase)) {
       p.place = this.alive.length; p.alive = false; p.hp = 0; p.pet = null;
       this.emit('quit', { id: p.id, name: p.name, x: p.x, y: p.y });
     }
@@ -143,8 +145,8 @@ export class Game {
       const { x, y } = spawns[i], house = houses[i], maxHp = house === 'raiz' ? 115 : 100;
       Object.assign(p, { house, x, y, vx: 0, vy: 0, kx: 0, ky: 0, a: Math.atan2(CY - y, CX - x), hp: maxHp, maxHp,
         alive: true, inMatch: true, shield: house === 'quartzo' ? 1 : 0, shieldAt: 20, fx: {}, pet: null, grand: true,
-        fireAt: 0, shotA: 0, runeAt: 0, dashAt: 0, dashUntil: 0, inv: 0, hurtAt: -9, pointerAt: 0, kills: 0, dealt: 0, place: 0,
-        press: {}, input: { dx: 0, dy: 0, a: 0, f: false }, ai: { next: 0, strafe: 1 } });
+        fireAt: 0, shotA: 0, runeAt: 0, dashAt: 0, dashUntil: 0, dvx: 0, dvy: 0, dashed: -9, inv: 0, hurtAt: -9, pointerAt: 0, kills: 0, dealt: 0, place: 0,
+        press: {}, tap: false, input: { dx: 0, dy: 0, a: 0, f: false }, heard: 0, past: [], end: null, ai: { next: 0, strafe: 1 } });
     });
     this.phase = 'reveal';
     this.phaseEnd = this.time + 6;
@@ -158,10 +160,7 @@ export class Game {
     this.grid.forEach((v, i) => { if (v === BOOKS) this.crateHp.set(i, 2); });
   }
 
-  cell(x, y) {
-    if (x < 0 || y < 0 || x >= W || y >= H) return 1;
-    return this.grid[Math.floor(y / CELL) * COLS + Math.floor(x / CELL)];
-  }
+  cell(x, y) { return cell(this.grid, x, y); }
   freeSpot() {
     for (let n = 0; n < 200; n++) {
       const c = Math.floor(this.rng() * COLS), r = Math.floor(this.rng() * ROWS);
@@ -172,26 +171,11 @@ export class Game {
   }
   outside(o) { return Math.hypot((o.x - CX) / CX, (o.y - CY) / CY); }
 
-  collide(e, r) {
-    let hit = false;
-    const c0 = Math.floor((e.x - r) / CELL), c1 = Math.floor((e.x + r) / CELL);
-    const r0 = Math.floor((e.y - r) / CELL), r1_ = Math.floor((e.y + r) / CELL);
-    for (let j = Math.max(0, r0); j <= Math.min(ROWS - 1, r1_); j++) for (let i = Math.max(0, c0); i <= Math.min(COLS - 1, c1); i++) {
-      if (!this.grid[j * COLS + i]) continue;
-      const nx = clamp(e.x, i * CELL, (i + 1) * CELL), ny = clamp(e.y, j * CELL, (j + 1) * CELL);
-      const dx = e.x - nx, dy = e.y - ny, d = Math.hypot(dx, dy);
-      if (d >= r || d === 0) continue;
-      e.x = nx + dx / d * r; e.y = ny + dy / d * r; hit = true;
-    }
-    const x = clamp(e.x, r, W - r), y = clamp(e.y, r, H - r);
-    if (x !== e.x || y !== e.y) hit = true;
-    e.x = x; e.y = y;
-    return hit;
-  }
+  collide(e, r) { return collide(this.grid, e, r); }
 
-  has(p, k) { return (p.fx[k] ?? 0) > this.clock; }
+  has(p, k) { return has(p, k, this.clock); }
   give(p, k, s) { p.fx[k] = Math.max(p.fx[k] ?? 0, this.clock + s); }
-  radius(p) { return this.has(p, 'mini') ? 10 : this.has(p, 'giga') ? 19 : R; }
+  radius(p) { return radius(p, this.clock); }
 
   hurt(p, dmg, ownerId, raw = false) {
     if (!p.alive || this.phase !== 'play') return false;
@@ -320,10 +304,12 @@ export class Game {
   tick(dt) {
     this.time += dt;
     for (const p of this.humans) if (!p.connected && this.time - p.lostAt > (this.phase === 'lobby' ? 4 : 15)) this.remove(p.id);
-    if (this.phase === 'reveal' && this.time >= this.phaseEnd) { this.phase = 'count'; this.phaseEnd = this.time + COUNTDOWN; }
-    // Na contagem ninguém se mexe: step só roda em 'play'
-    else if (this.phase === 'count' && this.time >= this.phaseEnd) { this.phase = 'play'; this.emit('go'); }
-    else if (this.phase === 'over' && this.time >= this.phaseEnd) {
+    if (this.phase === 'reveal' && this.time >= this.phaseEnd) { this.phase = 'ready'; this.phaseEnd += COUNT; }
+    if (this.phase === 'ready') {
+      // O relógio da partida corre de -3 até zero. Ninguém anda nem ataca antes disso.
+      this.clock = this.time - this.phaseEnd;
+      if (this.clock >= 0) { this.phase = 'play'; this.emit('go'); }
+    } else if (this.phase === 'over' && this.time >= this.phaseEnd) {
       this.phase = 'lobby';
       for (const p of this.players) p.inMatch = false;
       this.trimBots();
@@ -378,48 +364,16 @@ export class Game {
   }
 
   stepPlayer(p, dt) {
-    const now = this.clock, i = p.input;
-    let { dx, dy } = i;
-    const l = Math.hypot(dx, dy);
-    if (l > 1) { dx /= l; dy /= l; }
-    if (this.has(p, 'confuso')) { dx = -dx; dy = -dy; }
-    p.a = i.a;
-    let speed = 205;
-    if (this.has(p, 'veloz')) speed *= 1.35;
-    if (this.has(p, 'veu')) speed *= 1.25;
-    if (this.has(p, 'mini')) speed *= 1.12;
-    if (this.has(p, 'giga')) speed *= .9;
-    if (p.pet?.type === 'raposa') speed *= 1.25;
+    const now = this.clock, i = p.input, pressed = k => now - (p.press[k] ?? -9) < .18;
     const slug = this.alive.some(q => this.rival(p, q) && q.pet?.type === 'lesma' && dist(p, q) < 170);
-    if (this.has(p, 'lento') || slug) speed *= .55;
-    p.slow = slug || this.has(p, 'lento');
-    if (this.has(p, 'preso')) speed = 0;
-    const ice = this.event?.type === 'gelo' && this.event.on;
-    if (ice) speed *= 1.15;
-    const pressed = k => now - (p.press[k] ?? -9) < .18;
-    if (pressed('dash') && now >= p.dashAt && speed > 0) {
-      const a = l > .1 ? Math.atan2(dy, dx) : p.a;
-      p.dashUntil = now + .17; p.inv = Math.max(p.inv, now + .2); p.dashAt = now + (p.house === 'vento' ? 1.6 : 2.5);
-      p.dvx = Math.cos(a) * 640; p.dvy = Math.sin(a) * 640; p.press.dash = -9;
-      this.emit('dash', { id: p.id, x: p.x, y: p.y });
-    }
-    if (now < p.dashUntil) { p.vx = p.dvx; p.vy = p.dvy; }
-    else {
-      const k = 1 - Math.exp(-dt * (ice ? 1.6 : 16));
-      p.vx += (dx * speed - p.vx) * k; p.vy += (dy * speed - p.vy) * k;
-    }
-    p.kx *= Math.exp(-dt * 6); p.ky *= Math.exp(-dt * 6);
-    const { x: ox, y: oy } = p;
-    p.x += (p.vx + p.kx) * dt; p.y += (p.vy + p.ky) * dt;
-    this.collide(p, this.radius(p));
-    // Um empurrão contra uma quina pode jogar o centro para dentro de outra célula: desfaz o passo.
-    if (this.cell(p.x, p.y)) { p.x = ox; p.y = oy; p.kx = p.ky = 0; }
+    this.move(p, now, dt, { grid: this.grid, ice: this.event?.type === 'gelo' && this.event.on, slug });
 
-    // Tiro único (soltar a mira no celular, ou um toque rápido): fica guardado enquanto o feitiço recarrega,
-    // para não se perder se a pessoa soltar um instante antes da hora.
-    const shot = now - (p.press.shot ?? -9) < BOLT.every + .05;
-    if ((i.f || shot) && now >= p.fireAt) {
-      p.fireAt = now + BOLT.every;
+    // tap: um toque rápido vale mesmo que o comando de soltar chegue junto com ele.
+    // shot: tiro único (soltar a mira no celular, ou um toque rápido), na direção escolhida. Fica guardado enquanto o
+    // feitiço recarrega, para não se perder se a pessoa soltar um instante antes da hora.
+    const shot = now - (p.press.shot ?? -9) < COOL + .05, fire = i.f || p.tap || shot; p.tap = false;
+    if (fire && now >= p.fireAt) {
+      p.fireAt = now + COOL;
       if (shot) { p.a = p.shotA; p.press.shot = -9; }
       for (const o of this.has(p, 'triplo') ? [-.2, 0, .2] : [0]) this.bolt(p, p.a + o);
       this.emit('fire', { id: p.id, x: p.x, y: p.y });
@@ -438,6 +392,28 @@ export class Game {
     if (p.house === 'mare' && now - p.hurtAt > 4) p.hp = Math.min(p.maxHp, p.hp + 2 * dt);
     if (p.house === 'quartzo' && now > p.shieldAt) { p.shieldAt = now + 20; p.shield = Math.max(1, p.shield); }
     for (const it of this.items) if (it.until && Math.hypot(it.x - p.x, it.y - p.y) < 30) { it.until = 0; this.collect(p, it); }
+  }
+
+  // Um passo, que fica na memória. push é o que mudou o mago desde o passo anterior: empurrões e trocas de lugar.
+  move(p, now, dt, at) {
+    if (!p.bot) {
+      const s = pose(p), e = p.end ?? s; p.past.push({ now, dt, at, s, push: { x: s.x - e.x, y: s.y - e.y, kx: s.kx - e.kx, ky: s.ky - e.ky } });
+      while (p.past[0].now < now - LATE) p.past.shift();
+    }
+    this.stride(p, now, dt, at); if (!p.bot) p.end = pose(p);
+  }
+  stride(p, now, dt, at) { walk(p, p.input, now, dt, at, () => { if (Math.abs(now - p.dashed) > .5) this.emit('dash', { id: p.id, x: p.x, y: p.y }); p.dashed = now; }); }
+  // O Wi-Fi atrasou um comando: ele vale desde a hora em que a pessoa o deu, no instante c. O servidor refaz com ele os últimos
+  // passos do mago, e ninguém é puxado de volta quando a rede engasga.
+  redo(p, c, dash) {
+    const swap = p.past.findLastIndex(s => Math.hypot(s.push.x, s.push.y) > 60); let i = p.past.findIndex(s => s.now - s.dt / 2 > c);
+    if (i < 0) return;
+    i = Math.max(i, swap); Object.assign(p, p.past[i].s, { press: { ...p.press, dash: dash ? p.past[i].now : p.past[i].s.press.dash } });
+    for (let j = i; j < p.past.length; j++) {
+      const s = p.past[j]; if (j > i) for (const k in s.push) p[k] += s.push[k];
+      s.s = pose(p); this.stride(p, s.now, s.dt, s.at);
+    }
+    p.end = pose(p);
   }
 
   stepBolts(dt) {
@@ -580,7 +556,12 @@ export class Game {
 
   // ---------- rede ----------
   setInput(p, m) {
-    p.input = { dx: clamp(num(m.dx), -1, 1), dy: clamp(num(m.dy), -1, 1), a: num(m.a) % (Math.PI * 2), f: m.f === true };
+    const was = p.input;
+    p.input = { dx: clamp(num(m.dx), -1, 1), dy: clamp(num(m.dy), -1, 1), a: num(m.a) % (Math.PI * 2), f: m.f === true, n: num(m.n) };
+    p.tap ||= p.input.f && this.phase === 'play'; p.heard = this.time; if (m.k) this.pressKey(p, m.k, p.input.a);
+    // c: quando a pessoa deu o comando, no relógio da partida. Só refaz se ele mudou o andar.
+    const dash = m.k === 'dash', turned = was.dx !== p.input.dx || was.dy !== p.input.dy;
+    if (this.phase === 'play' && p.alive && m.c < this.clock && (dash || turned)) this.redo(p, Math.max(m.c, this.clock - LATE), dash);
   }
   // a: direção do tiro único ('shot'), em radianos.
   pressKey(p, k, a) {
@@ -593,6 +574,13 @@ export class Game {
     return { t: 'room', phase: this.phase, host: this.host, result: this.phase === 'over' ? this.result : null,
       mode: this.mode, size: this.teamSize, blocked: this.phase === 'lobby' ? this.blocked : '',
       players: this.players.map(p => ({ id: p.id, name: p.name, bot: p.bot, on: p.connected, wins: p.wins, inMatch: p.inMatch, house: p.inMatch ? p.house : null, team: this.mode === 'times' ? p.team : 0 })) };
+  }
+  // Só para o dono do mago: o último comando recebido, há quantos ms ele vale, e o que o navegador precisa para
+  // continuar o movimento daí em diante, sem esperar o próximo aviso.
+  selfState(p) {
+    const now = this.clock, r2 = v => Math.round(v * 100) / 100, wait = v => Math.max(-1, Math.round((v - now) * 1000) / 1000);
+    return [p.input.n ?? 0, Math.round((this.time - p.heard) * 1000), r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), r2(p.kx), r2(p.ky),
+      wait(p.dashAt), wait(p.dashUntil), r2(p.dvx ?? 0), r2(p.dvy ?? 0), wait(p.press.dash ?? -9), wait(p.fireAt), p.slow ? 1 : 0];
   }
   mapState() { return { t: 'map', theme: this.theme, grid: Array.from(this.grid).join('') }; }
   snapshot() {
@@ -612,7 +600,6 @@ export class Game {
       i: this.items.map(i => [i.id, i.x, i.y, i.type, left(i.until)]),
       e: this.event && { type: this.event.type, on: this.event.on, left: left(this.event.on ? this.event.end : this.event.at), a: Math.round(this.eventAngle * 1000) / 1000 },
       ev: this.events };
-    if (this.phase === 'count') s.n = Math.max(0, Math.round((this.phaseEnd - this.time) * 100) / 100);
     this.events = [];
     return s;
   }

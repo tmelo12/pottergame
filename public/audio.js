@@ -4,8 +4,9 @@ const hz = m => 440 * 2 ** ((m - 69) / 12);
 
 // ---------- instrumentos ----------
 export class Synth {
-  constructor(ctx) {
-    this.ctx = ctx; this.cords = new Map();
+  // from: outro Synth de quem aproveitar o ruído e as cordas já calculados.
+  constructor(ctx, from) {
+    this.ctx = ctx; this.cords = from?.cords ?? new Map(); if (from) { this.white = from.white; return; }
     this.white = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.white.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
@@ -58,6 +59,31 @@ export class Synth {
     vib.frequency.value = 5.2; amt.gain.setValueAtTime(0, t); amt.gain.linearRampToValueAtTime(f * .008, t + Math.min(.35, dur)); vib.connect(amt); vib.start(t); vib.stop(t + dur + .1);
     for (const [type, k, v] of [['sine', 1, .8], ['triangle', 2, .13], ['sine', 3, .05]]) { const o = this.ctx.createOscillator(), a = this.ctx.createGain(); o.type = type; o.frequency.value = f * k; a.gain.value = v; amt.connect(o.frequency); o.connect(a).connect(g); o.start(t); o.stop(t + dur + .1); }
     this.hiss(out, t, dur, 'bandpass', f * 2, f * 2, vol * .16, { q: 3, attack: .04 });
+  }
+  viola(out, t, m, dur, vol) {
+    const f = this.filter('lowpass', 700, 1.2), g = this.held(out, t, dur, vol, .06); f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(1700, t + Math.min(.3, dur)); f.connect(g);
+    for (const c of [-5, 5]) { const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = c; o.connect(f); o.start(t); o.stop(t + dur + .1); }
+  }
+  pad(out, t, notes, dur, vol) {
+    const f = this.filter('lowpass', 850, .5), g = this.held(out, t, dur, vol, dur * .35); f.connect(g);
+    for (const m of notes) for (const c of [-7, 7]) { const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = hz(m); o.detune.value = c; o.connect(f); o.start(t); o.stop(t + dur + .1); }
+  }
+  // Montar um som cria dezenas de peças, e em celular isso pesa. Cada um é gravado à parte uma única vez, e depois só a
+  // gravação toca. secs: duração. fine: fração da taxa do aparelho, que basta menor para sons sem agudos.
+  record(tapes, key, live, secs, fine = 1) {
+    if (tapes.has(key)) return false;
+    tapes.set(key, null);   // gravando, ou aparelho sem gravação: segue ao vivo
+    try {
+      const sr = this.ctx.sampleRate * fine, off = new OfflineAudioContext(1, Math.ceil(secs * sr), sr);
+      off.oncomplete = e => tapes.set(key, e.renderedBuffer); live(new Synth(off, this), off.destination, 0); off.startRendering()?.catch?.(() => {});
+    } catch { /* aparelho sem gravação */ }
+    return true;
+  }
+  // vary: quanto a afinação muda de uma vez para outra.
+  tape(tapes, key, out, t, vary, live, ...how) {
+    const b = tapes.get(key);
+    if (b) { const s = this.ctx.createBufferSource(); s.buffer = b; if (vary) s.playbackRate.value = rnd(1 - vary, 1 + vary); s.connect(out); s.start(t); return; }
+    live(this, out, t); this.record(tapes, key, live, ...how);
   }
   drum(out, t, vol, f = 88) { this.osc(out, t, 'sine', f * 1.8, f * .7, .26, vol, .002); this.hiss(out, t, .05, 'lowpass', 1400, 500, vol * .5); }
   wood(out, t, f, vol) { this.osc(out, t, 'triangle', f, f * .82, .045, vol, .001); this.hiss(out, t, .02, 'bandpass', f * 1.6, f * 1.6, vol * .6, { q: 2, attack: .001 }); }
@@ -201,6 +227,18 @@ function march(s, out, k, t, level, seed) {
   }
 }
 
+// Os mesmos instrumentos, tocando gravações: duração e taxa de cada um. A corda já é uma gravação.
+// Os instrumentos da orquestra que não estão aqui (cordas, metais, coro, celesta, tímpanos...) tocam ao vivo; no ensaio
+// antes do duelo (live = false) eles ficam em silêncio, porque não há gravação para aprontar.
+const LASTS = { wood: () => [.09], drum: () => [.32], hiss: d => [d + .05], flute: (m, d) => [d + .15, .5], viola: (m, d) => [d + .15, .5], pad: (n, d) => [d + .15, .5] };
+export function band(syn, tapes, use = (key, out, t, live, how) => syn.tape(tapes, key, out, t, 0, live, ...how), live = true) {
+  const all = {};
+  for (const k of Object.getOwnPropertyNames(Synth.prototype)) if (k !== 'constructor') all[k] = live ? (...a) => syn[k]?.(...a) : () => {};
+  all.pluck = (...a) => syn.pluck(...a);
+  for (const k in LASTS) all[k] = (out, t, ...a) => use(k + JSON.stringify(a), out, t, (s, o, at) => s[k](o, at, ...a), LASTS[k](...a));
+  return all;
+}
+
 // ---------- efeitos ----------
 const seq = (list, gap, f) => list.forEach((v, i) => f(v, i * gap, i));
 const CAST = {
@@ -253,6 +291,7 @@ export const FX = {
     s.timp(o, t, b - 24, .6); s.brass(o, t + .28, b - 12, 1.1, .1, .5); s.brass(o, t + .28, b - 5, 1.1, .08, .5); s.celesta(o, t + .3, b + 24, .22); s.celesta(o, t + .45, b + 31, .12);
   },
   go: (s, o, t) => { s.timp(o, t, 48, .95); s.crash(o, t, .3, 1.6); for (const m of [48, 55, 60, 63]) s.brass(o, t, m, .45, .085, 1); seq([43, 50, 55, 62, 67, 74], .025, (m, d) => s.pluck(o, t + d, m, .35)); },
+  count: (s, o, t) => { s.pluck(o, t, 50, .5); s.pluck(o, t, 62, .5); s.wood(o, t, 1300, .3); },
   fire: (s, o, t, e) => (CAST[e.h] ?? CAST.raiz)(s, o, t),
   hit: (s, o, t, e) => { s.osc(o, t, 'sine', 190, 65, .13, e.mine ? .75 : .45); s.hiss(o, t, .07, 'lowpass', 1800, 500, e.mine ? .6 : .35); if (e.mine) s.osc(o, t, 'square', 130, 80, .1, .14); },
   puff: (s, o, t) => s.hiss(o, t, .06, 'bandpass', 1400, 600, .3),
@@ -291,6 +330,26 @@ export const FX = {
   },
 };
 
+// Os efeitos que se repetem o tempo todo na partida: duração, o que muda o som e as opções. A última vale para as demais.
+export const OFTEN = {
+  fire: [.35, 'h', ['brasa', 'mare', 'vento', 'eclipse', 'quartzo', 'raiz']], hit: [.2, 'mine', [true, false]], boom: [.85, 'kind', ['runa', 'raiz', 'estrela', 'cinza']], step: [.1, 'theme', ['terraco', '']],
+  puff: [.1], crack: [.1], crate: [.4], rune: [.7], dash: [.25], shield: [.85], tick: [.09], heart: [.4],
+};
+const pick = (kind, of, v) => [kind + (of ? v : ''), (s, o, at) => FX[kind](s, o, at, { [of]: v })];
+export function effect(s, kind, out, t, e, tapes) {
+  const [secs, of, all = []] = OFTEN[kind] ?? []; if (!secs) { FX[kind](s, out, t, e); return; }
+  const [key, live] = pick(kind, of, all.includes(e[of]) ? e[of] : all.at(-1)); s.tape(tapes, key, out, t, .03, live, secs);
+}
+// Tudo o que o duelo vai tocar, para aprontar antes dele. Cada item apronta um som, ou devolve falso se ele já existe.
+export function rehearsal(s, fx, notes) {
+  const list = [], seen = new Set(), once = (key, save) => { if (!seen.has(key)) { seen.add(key); list.push(save); } };
+  const all = band(s, notes, (key, out, t, live, how) => once(key, () => s.record(notes, key, live, ...how)), false); all.pluck = (out, t, m) => once(m, () => !s.cords.has(m) && !!s.string(m));
+  for (const kind in OFTEN) { const [secs, of, opts = ['']] = OFTEN[kind]; for (const v of opts) { const [key, live] = pick(kind, of, v); list.push(() => s.record(fx, key, live, secs)); } }
+  // A forma 1 passa pelas duas partes da melodia em 16 compassos.
+  for (const from of [0, TURN]) for (let level = 0; level < 4; level++) for (let k = 0; k < BAR.duelo * 16; k++) playStep(all, null, 'duelo', from + k, 0, level, 1);
+  return list;
+}
+
 // ---------- mesa de som ----------
 export function wire(ctx) {
   const lim = ctx.createDynamicsCompressor(), mus = ctx.createGain(), fx = ctx.createGain(), duck = ctx.createGain(), tone = ctx.createBiquadFilter(), room = ctx.createConvolver(), wm = ctx.createGain(), wf = ctx.createGain(), floor = ctx.createBiquadFilter();
@@ -302,19 +361,24 @@ export function wire(ctx) {
 }
 export const volume = { musica: .6, efeitos: .8, mudo: false };
 try { Object.assign(volume, JSON.parse(localStorage.som ?? '{}')); } catch { /* preferências ilegíveis: usa o padrão */ }
-let ctx = null, syn, rig, track = null;
+let ctx = null, syn, rig, track = null, todo = null;
+const fxTapes = new Map(), duelTapes = new Map();
 const ear = { x: 800, y: 480 }, last = {}, GAP = { fire: .035, hit: .03, puff: .06, crack: .05, crate: .04, boom: .04, step: .1, ui: .05 };
 export const gains = v => ({ mus: v.mudo ? 0 : v.musica ** 1.6 * 1.15, fx: v.mudo ? 0 : v.efeitos ** 1.6 * 1.05 });
-function apply() { if (ctx) { const g = gains(volume); rig.mus.gain.setTargetAtTime(g.mus, ctx.currentTime, .04); rig.fx.gain.setTargetAtTime(g.fx, ctx.currentTime, .04); } }
+function apply() {
+  if (!ctx) return;
+  const g = gains(volume); rig.mus.gain.setTargetAtTime(g.mus, ctx.currentTime, .04); rig.fx.gain.setTargetAtTime(g.fx, ctx.currentTime, .04);
+  if (volume.mudo) setTimeout(() => { if (volume.mudo) ctx.suspend(); }, 500); else ctx.resume();   // mudo não gasta processador
+}
 export function setVolume(k, v) { volume[k] = v; localStorage.som = JSON.stringify(volume); apply(); }
 // O navegador só libera som depois de um toque ou clique.
 export function unlock() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   if (!ctx) { ctx = new AC({ latencyHint: 'interactive' }); rig = wire(ctx); syn = new Synth(ctx); const g = gains(volume); rig.mus.gain.value = g.mus; rig.fx.gain.value = g.fx; setInterval(pump, 60); }
-  if (ctx.state !== 'running' && !document.hidden) ctx.resume();
+  if (volume.mudo) ctx.suspend(); else if (ctx.state !== 'running' && !document.hidden) ctx.resume();
 }
-document.addEventListener('visibilitychange', () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); });
+document.addEventListener('visibilitychange', () => { if (ctx) document.hidden || volume.mudo ? ctx.suspend() : ctx.resume(); });
 const ready = () => ctx?.state === 'running' && !volume.mudo;
 export const listen = (x, y) => { ear.x = x; ear.y = y; };
 export function play(kind, e = {}) {
@@ -323,7 +387,7 @@ export function play(kind, e = {}) {
   // Mais longe do seu mago soa mais baixo, e o lado acompanha a posição.
   const g = ctx.createGain(), away = e.mine || e.x === undefined ? 0 : Math.hypot(e.x - ear.x, e.y - ear.y); g.gain.value = e.mine || e.x === undefined ? 1 : clamp(1 - away / 1250, .16, .85);
   if (away && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp((e.x - ear.x) / 800, -.75, .75); g.connect(p).connect(rig.fx); } else g.connect(rig.fx);
-  FX[kind](syn, g, now + .005, e);
+  effect(syn, kind, g, now + .005, e, fxTapes);
   if (['grand', 'ko', 'win', 'lose', 'collapse'].includes(kind)) { const d = rig.duck.gain; d.cancelScheduledValues(now); d.setTargetAtTime(.45, now, .03); d.setTargetAtTime(1, now + (kind === 'ko' ? .5 : 1.1), .3); }
 }
 // Abafa a música na névoa e no escuro.
@@ -331,18 +395,21 @@ export function mood(f) { if (ctx) rig.tone.frequency.setTargetAtTime(f, ctx.cur
 export function music(mode, clock, seed = 0) {
   if (track?.mode === mode) { track.clock = clock; return; }
   if (track?.bus) { const b = track.bus; b.gain.cancelScheduledValues(ctx.currentTime); b.gain.setTargetAtTime(0, ctx.currentTime, .3); setTimeout(() => b.disconnect(), 2500); }
-  track = mode ? { mode, clock, seed, level: 0 } : null;
+  track = mode ? { mode, clock, seed, level: 0, band: null } : null;
 }
 export function intensity(n) { if (track) track.level = n; }
 export const status = () => ({ estado: ctx?.state, modo: track?.mode ?? null, passo: track?.next, nivel: track?.level, relogio: track?.base === undefined ? null : ctx.currentTime - track.base + (ctx.outputLatency || ctx.baseLatency || 0) });
 // Agenda as notas pelo relógio do servidor: aparelhos na mesma sala tocam juntos.
 function pump() {
-  if (!track || ctx.state !== 'running') return;
+  if (ctx.state !== 'running') return;
+  if (track?.mode !== 'duelo') { todo ??= rehearsal(syn, fxTapes, duelTapes); while (todo.length && !todo.shift()()); }   // um por vez, só fora da partida
+  if (!track) return;
   const c = track.clock(); if (c == null) return;
-  if (!track.bus) { track.bus = ctx.createGain(); track.bus.gain.setValueAtTime(0, ctx.currentTime); track.bus.gain.linearRampToValueAtTime(1, ctx.currentTime + (track.mode === 'lobby' ? 1.5 : .05)); track.bus.connect(rig.mus); }
+  if (!gains(volume).mus) { track.next = undefined; return; }
+  if (!track.bus) { track.band = band(syn, track.mode === 'duelo' ? duelTapes : new Map()); track.bus = ctx.createGain(); track.bus.gain.setValueAtTime(0, ctx.currentTime); track.bus.gain.linearRampToValueAtTime(1, ctx.currentTime + (track.mode === 'lobby' ? 1.5 : .05)); track.bus.connect(rig.mus); }
   const now = ctx.currentTime, base = now - c - (ctx.outputLatency || ctx.baseLatency || 0);
   track.base = track.base === undefined || Math.abs(base - track.base) > .08 ? base : track.base + (base - track.base) * .05;
   const at = k => timeOf(track.mode, k) + track.base;
   if (track.next === undefined || at(track.next) < now - .05 || at(track.next) > now + 1.2) track.next = stepAfter(track.mode, now - track.base);
-  for (; at(track.next) < now + .3; track.next++) if (at(track.next) >= now) playStep(syn, track.bus, track.mode, track.next, at(track.next), track.level, track.seed);
+  for (; at(track.next) < now + .3; track.next++) if (at(track.next) >= now) playStep(track.band, track.bus, track.mode, track.next, at(track.next), track.level, track.seed);
 }

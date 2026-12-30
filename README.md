@@ -25,7 +25,7 @@ ENDERECO=http://192.168.0.10:7777 docker compose up -d --build
 
 Para desligar, pare o container `duelo-em-umbravale` no Docker Desktop ou rode `docker compose down` na pasta do jogo. Repita o início depois de reiniciar o computador, de mudar de rede ou de baixar uma versão nova. O jogo não usa banco de dados: as vitórias ficam na memória e zeram quando ele é desligado.
 
-Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro escolhe o modo, começa o duelo e pode completar os lugares com autômatos.
+Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro escolhe o modo, começa o duelo e pode completar os lugares com autômatos. Depois do sorteio das casas, uma contagem de 3 segundos mostra onde cada um está. Quando ela acaba, está valendo.
 
 Quem sai da sala libera o lugar na hora. No meio do duelo, o jogo pede confirmação e quem sai conta como eliminado, sem dar ponto a ninguém. Se sobrar só um mago, ou só um time nos duelos em times, a vitória é dele.
 
@@ -75,6 +75,14 @@ Depois de 90 segundos, o salão desaba pelas bordas e empurra todos para o centr
 - Com uma VPN ligada, o endereço mostrado pode ser o errado. A janela do servidor lista todos os que encontrou: tente outro ou desligue a VPN. No Docker, defina `ENDERECO` com o endereço certo antes de iniciar.
 - O jogo usa a porta 7777. Para trocar no PowerShell: `$env:PORT=8080; npm start`. No Linux e no Mac: `PORT=8080 npm start`.
 
+## Se a partida travar para alguém
+
+O próprio mago responde na hora, mesmo com o Wi-Fi oscilando. O que a rede atrasa são os rivais e os acertos. No fim de cada partida, a janela do servidor mostra quanto a conexão de cada pessoa demorou na ida e volta. No Docker, isso aparece em `docker logs duelo-em-umbravale`.
+
+- Até uns 60 ms, a partida corre bem. Acima de 100 ms, aproxime o aparelho do roteador ou passe para a rede de 5 GHz.
+- Se todos estiverem com números altos, ligue por cabo o computador que hospeda.
+- Se a conexão cair no meio da partida, o jogo avisa e volta sozinho ao mesmo lugar, desde que a rede retorne em até 15 segundos.
+
 O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes em que você confia e não abra a porta para a internet.
 
 ## Para mexer no código
@@ -87,13 +95,15 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `public/shared.js` | Casas, familiares, objetos, eventos e ambientes |
 | `public/main.js` | Telas e controles |
 | `public/camera.js` | Câmera que segue o seu mago no centro da tela |
+| `public/predict.js` | Mostra seu comando na hora, sem esperar a rede |
+| `public/walk.js` | O andar do mago, a mesma conta no servidor e no navegador |
 | `public/stage.js` | Desenho da partida |
 | `public/art.js` | Magos, familiares, pisos e paredes |
 | `public/audio.js` | Trilha e efeitos sonoros |
 | `public/tutorial.js` | Cenas do "Como jogar" |
 | `Dockerfile` e `compose.yaml` | Montam e ligam o container |
 
-As regras rodam no servidor. O navegador só envia os comandos e desenha o resultado. `npm test` roda os testes.
+As regras rodam no servidor. O navegador envia os comandos, adianta o próprio mago na tela e se acerta com o que o servidor responde. `npm test` roda os testes.
 
 ## Créditos
 

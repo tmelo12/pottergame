@@ -11,7 +11,7 @@ button,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--moon);outline-offset:3px}
 #stage{flex:1;min-height:0;position:relative}
 #game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.playing #game{cursor:crosshair}
+.playing #game,.ready #game{cursor:crosshair}
 kbd{font:700 .85em Texto;background:var(--deep);border-bottom:2px solid #120a26;border-radius:4px;padding:0 .4em}
 
 #plates{display:flex;justify-content:center;gap:6px;padding:8px 162px 2px;min-height:0}
@@ -22,7 +22,7 @@ kbd{font:700 .85em Texto;background:var(--deep);border-bottom:2px solid #120a26;
 .plate.me .n{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--brass);text-decoration-thickness:2px}
 .plate .star{color:var(--brass)}
 .plate .bar{grid-column:2/4;height:9px;background:#0f0820;border-radius:2px;overflow:hidden}
-.plate .bar i{display:block;height:100%;transition:width .12s}
+.plate .bar i{display:block;height:100%;transform-origin:left;transition:transform .12s}
 .plate.low .bar{outline:2px solid #ff5a5a}
 .plate.dead{opacity:.38}.plate.dead .n{text-decoration:line-through}
 
@@ -37,13 +37,15 @@ kbd{font:700 .85em Texto;background:var(--deep);border-bottom:2px solid #120a26;
 
 #banner{position:absolute;top:4px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;background:#1d1236b8;padding:2px 22px 6px;border-radius:4px 4px 22px 22px}
 #banner strong{display:block;font:600 30px/1.1 Titulo}
-/* Contagem antes do duelo: número grande no meio do salão, com contorno escuro para ler sobre qualquer piso. */
-#count{position:absolute;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none}
-#count b{font:600 clamp(120px,36vmin,320px)/1 Titulo;color:var(--moon);text-shadow:.03em .03em 0 #1d1236,-.03em .03em 0 #1d1236,.03em -.03em 0 #1d1236,-.03em -.03em 0 #1d1236,0 .05em .25em #0f0820d0}
-#count.go b{font-size:clamp(90px,26vmin,230px);color:var(--brass)}
-#count .pulse{animation:pulse .95s cubic-bezier(.2,.7,.3,1) both}
-#count.go .pulse{animation-duration:.8s}
-@keyframes pulse{from{transform:scale(1.7);opacity:0}22%{transform:scale(1);opacity:1}to{transform:scale(.94);opacity:.3}}
+/* Contagem: um relógio pequeno que dá uma volta por segundo. */
+#count{position:absolute;left:50%;top:50%;translate:-50% -50%;width:clamp(84px,21vh,176px);aspect-ratio:1;border:5px solid var(--brass);border-radius:50%;background:#1d1236e0;display:grid;place-items:center;pointer-events:none}
+#count strong{font:600 clamp(54px,14vh,116px)/1 Titulo;font-variant-numeric:lining-nums}
+#count span{position:absolute;top:calc(100% + 8px);left:50%;translate:-50%;white-space:nowrap;background:#1d1236e0;padding:0 14px 2px;border-radius:4px}
+#count i{position:absolute;left:50%;bottom:50%;width:12px;margin-left:-6px;height:50%;background:linear-gradient(var(--brass) 24%,#0000 0);clip-path:polygon(50% 0,100% 24%,0 24%);transform-origin:50% 100%}
+#count.up{top:8px;translate:-50%}
+#count.go{width:max-content;aspect-ratio:auto;border:0;background:none;text-shadow:0 0 24px var(--void),0 0 10px var(--void),0 4px 0 #17102b;animation:valendo .9s forwards}#count.go i,#count.go span{display:none}
+#count.go strong{font-size:clamp(50px,min(13vh,17vw),108px)}
+@keyframes valendo{0%{scale:.8}14%{scale:1.06}24%{scale:1}70%{opacity:1}100%{opacity:0}}
 #toast{position:fixed;z-index:6;bottom:66px;left:50%;transform:translateX(-50%);background:#1d1236e0;padding:4px 16px;border-radius:4px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center}
 #toast.on{opacity:1}
 
@@ -167,7 +169,7 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 .touch #stage{position:fixed;inset:0}
 .touch #plates{position:fixed;inset:0 0 auto;z-index:2;gap:2px 10px;padding:calc(6px + var(--st)) calc(162px + var(--sr)) 6px calc(12px + var(--sl));background:linear-gradient(#1d1236e6,#1d123600);pointer-events:none}
 .touch .plate{font-size:14px;grid-template-columns:20px 1fr auto;gap:0 6px}
-.touch .plate svg{width:20px;height:20px}.touch .plate .bar{height:7px}
+.touch .plate svg{width:20px;height:20px}.touch .plate .bar{height:7px}.touch .plate .bar i{transition:none}.touch #skills i{will-change:transform}
 .touch #skills{position:fixed;right:var(--sr);bottom:var(--sb);width:0;height:0;padding:0;z-index:2;display:block}
 .touch #skills button{position:absolute;width:60px;height:60px;padding:0;border-radius:50%;flex-direction:column;justify-content:center;gap:0;font-size:12px;line-height:1.1;box-shadow:0 0 0 2px #17102b}
 .touch #skills button:active{transform:scale(.92)}
@@ -176,8 +178,8 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
 .touch #skills [data-k=rune]{right:142px;bottom:104px}
 .touch #skills [data-k=grand]{right:56px;bottom:156px;width:70px;height:70px}
 .touch #skills [data-k=grand] svg{width:32px;height:32px}.touch #grandName{display:none}
-.touch #count{top:var(--hud)}
 .touch #banner{top:calc(var(--hud) + 2px);font-size:15px;line-height:1.25}.touch #banner strong{font-size:21px}
+.touch #count.up{top:calc(var(--hud) + 6px)}
 .touch #toast{bottom:calc(14px + var(--sb));max-width:min(46vw,340px);width:max-content;font-size:16px;line-height:1.25}
 
 @media(max-width:760px),(max-height:480px){
@@ -202,4 +204,4 @@ summary{cursor:pointer;font-weight:700;width:max-content;margin-top:14px;text-de
   #seats{gap:8px;margin-top:36px}#seats canvas{max-width:84px}#seats strong{font-size:16px}#seats span{font-size:14px}
   #dial{width:min(72vh,38vw)}
 }
-@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}#count .pulse{animation:none}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}#count.go{animation:none}}
