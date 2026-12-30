@@ -1,0 +1,81 @@
+# Duelo em Umbravale
+
+Jogo de magia para até 6 pessoas na mesma rede. Um computador hospeda, e cada pessoa joga no próprio navegador, no computador ou no celular. É cada um por si: vence quem ficar de pé.
+
+![Partida com seis magos no salão](docs/partida.png)
+
+## Como abrir
+
+O computador que hospeda precisa do [Node.js](https://nodejs.org) 20 ou mais novo. Os outros aparelhos só precisam do navegador.
+
+**No Windows:** dê dois cliques em `Iniciar jogo.bat`. Na primeira vez, ele baixa o que falta, e isso pede internet. Depois, o jogo abre sozinho no navegador.
+
+**Em qualquer sistema:**
+
+```
+npm install
+npm start
+```
+
+Abra <http://localhost:7777>, escreva seu nome e entre. O salão mostra o endereço e o código QR para as outras pessoas. Quem chega primeiro começa o duelo e pode completar os lugares com autômatos.
+
+O tutorial "Como jogar" fica na tela principal, em oito passos com imagens animadas do próprio jogo.
+
+## Controles
+
+| | Computador | Celular |
+|---|---|---|
+| Andar | `W` `A` `S` `D` ou setas | Polegar esquerdo |
+| Atirar | O mouse mira, o clique atira | Polegar direito: parado, mira sozinho; arrastando, você mira |
+| Impulso | `Espaço` ou `Shift` | Botão Impulso |
+| Runa | `E` ou botão direito | Botão Runa |
+| Grande feitiço, um por partida | `Q` | Botão dourado |
+| Tela cheia | `F` | Botão no alto da tela |
+| Som | `M` | Botão no alto da tela |
+
+## O que muda a cada partida
+
+- **Casa:** o sorteio dá a cada mago uma de seis casas, com uma vantagem e um grande feitiço próprios.
+- **Salão:** paredes, livros e ambiente são sorteados.
+- **Familiares:** coruja, dragãozinho, sapo, lesma lunar, gralha e raposa aparecem nos livros. Eles curam, fortalecem ou atrapalham os rivais.
+- **Objetos:** alguns ajudam, como o chá e o espelho. Outros atrapalham, como a tinta viva e a geleia sonolenta.
+- **Salão vivo:** névoa, chão encerado, estrelas cadentes e outros eventos mudam as regras para todos por alguns segundos.
+
+Depois de 90 segundos, o salão desaba pelas bordas e empurra todos para o centro.
+
+## No celular
+
+![Partida no celular, com os controles de toque](docs/celular.png)
+
+- Toque em **Tela cheia** antes de começar e deite o aparelho para enxergar mais.
+- **iPhone:** se o botão Tela cheia mostrar um aviso, toque em Compartilhar, escolha **Adicionar à Tela de Início** e abra o jogo por lá.
+- **iPhone sem som:** veja se a chave de silencioso está ligada.
+
+## Se alguém não conseguir entrar
+
+- Todos precisam estar na mesma rede. Redes de visitante costumam impedir que um aparelho enxergue o outro.
+- Na primeira vez, o Windows pode perguntar se o Node.js tem acesso à rede. Permita em **redes privadas**.
+- Com uma VPN ligada, o endereço mostrado pode ser o errado. A janela do servidor lista todos os que encontrou: tente outro ou desligue a VPN.
+- O jogo usa a porta 7777. Para trocar no PowerShell: `$env:PORT=8080; npm start`. No Linux e no Mac: `PORT=8080 npm start`.
+
+O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes em que você confia e não abra a porta para a internet.
+
+## Para mexer no código
+
+| Arquivo | O que faz |
+|---|---|
+| `server.js` | Entrega os arquivos e liga os jogadores à partida |
+| `game.js` | Regras, autômatos e eventos |
+| `map.js` | Sorteio do salão |
+| `public/shared.js` | Casas, familiares, objetos, eventos e ambientes |
+| `public/main.js` | Telas, controles e câmera |
+| `public/stage.js` | Desenho da partida |
+| `public/art.js` | Magos, familiares, pisos e paredes |
+| `public/audio.js` | Trilha e efeitos sonoros |
+| `public/tutorial.js` | Cenas do "Como jogar" |
+
+As regras rodam no servidor. O navegador só envia os comandos e desenha o resultado. `npm test` roda os testes.
+
+## Créditos
+
+História, desenhos, trilha e sons são originais e feitos por código, sem arquivos de imagem ou de áudio de terceiros. As fontes são Grenze Gotisch e Alegreya Sans, com licença SIL Open Font License 1.1.
