@@ -171,7 +171,8 @@ export class Game {
   buildMap() {
     const map = generateMap(this.rng, this.theme);
     this.grid = map.grid; this.theme = map.theme; this.spawns = map.spawns; this.core = map.core;
-    this.grid.forEach((v, i) => { if (v === BOOKS) this.crateHp.set(i, 2); });
+    // Cada pilha de livros sorteia 1 ou 2 de vida aqui no servidor, igual para toda a sala: cai com 1 ou 2 feitiços, nunca mais.
+    this.grid.forEach((v, i) => { if (v === BOOKS) this.crateHp.set(i, this.rng() < .5 ? 1 : 2); });
   }
 
   cell(x, y) { return cell(this.grid, x, y); }

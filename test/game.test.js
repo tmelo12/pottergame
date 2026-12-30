@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../game.js';
-import { HOUSES } from '../public/shared.js';
+import { HOUSES, CELL, COLS } from '../public/shared.js';
 
 const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 function arena(n = 2, seed = 1) {
@@ -103,4 +103,26 @@ test('quem só assiste sai sem mexer na partida', () => {
   g.events = []; g.remove(v.id); g.tick(1 / 60);
   assert.equal(g.phase, 'play'); assert.equal(g.alive.length, 2);
   assert.ok(!g.events.some(e => e.k === 'quit'));
+});
+
+test('cada pilha de livros sorteia 1 ou 2 de vida no servidor, e as duas aparecem', () => {
+  const seen = new Set();
+  for (let s = 1; s <= 40; s++) {
+    const g = new Game(seeded(s)); g.add('A'); g.add('B'); g.start();
+    assert.ok(g.crateHp.size > 0);
+    for (const [i, hp] of g.crateHp) { assert.equal(g.grid[i], 2); assert.ok(hp === 1 || hp === 2, `vida ${hp}`); seen.add(hp); }
+  }
+  assert.deepEqual([...seen].sort(), [1, 2]);
+});
+test('feitiços de verdade derrubam qualquer pilha em no máximo 2 disparos', () => {
+  for (const life of [1, 2]) {
+    const g = arena(); const [a, b] = g.players, cell = 12 * COLS + 10;
+    g.grid[cell] = 2; g.crateHp.clear(); g.crateHp.set(cell, life);
+    Object.assign(a, { x: 7.5 * CELL, y: 12.5 * CELL, house: 'raiz', shield: 0 }); Object.assign(b, { x: 35 * CELL, y: 3 * CELL });
+    let shots = 0; const bolt = g.bolt.bind(g); g.bolt = (...v) => { shots++; return bolt(...v); };
+    g.setInput(a, { a: 0, f: true });
+    for (let n = 0; n < 600 && g.grid[cell]; n++) g.tick(1 / 60);
+    assert.equal(g.grid[cell], 0, `pilha com vida ${life} não caiu`);
+    assert.equal(shots, life, `vida ${life}: ${shots} disparos`);
+  }
 });
