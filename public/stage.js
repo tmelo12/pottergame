@@ -25,12 +25,12 @@ export class Stage {
   // quick: pontos da tela por unidade do salão. Acima de zero, a partida copia peças guardadas em vez de refazer as curvas.
   // sparks: fração das faíscas, menor em aparelho lento.
   constructor(c, label, onStep = () => {}) {
-    Object.assign(this, { c, label, onStep, me: 0, guide: null, theme: '', view: { s: 1, x: 0, y: 0 }, quick: 0, sparks: calm ? 1 / 3 : 1, rows: [], age: art.age });
+    Object.assign(this, { c, label, onStep, me: 0, guide: null, theme: '', lite: false, view: { s: 1, x: 0, y: 0 }, quick: 0, sparks: calm ? 1 / 3 : 1, rows: [], age: art.age });
     this.reset(new Uint8Array(COLS * ROWS));
   }
   reset(grid) {
     this.part?.free(); this.part = undefined;
-    Object.assign(this, { grid, parts: [], texts: [], walk: new Map(), trail: new Map(), flash: new Map(), ready: [] });
+    Object.assign(this, { grid, parts: [], texts: [], walk: new Map(), trail: new Map(), flash: new Map(), ready: [], cast: new Set(), ghost: {} });
     const at = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && grid[y * COLS + x] === 1;
     this.masks = grid.map((v, i) => { const x = i % COLS, y = Math.floor(i / COLS); return v === 1 ? at(x, y - 1) | at(x + 1, y) << 1 | at(x, y + 1) << 2 | at(x - 1, y) << 3 : 0; });
   }
@@ -52,15 +52,24 @@ export class Stage {
     if (document.hidden) return;
     for (let i = 0; i < n * this.sparks; i++) { const a = Math.random() * 7, v = sp * (.3 + Math.random()); this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: life * (.6 + Math.random() * .8), size: size * (.5 + Math.random()), col: colors[i % colors.length] }); }
   }
+  // Um sprite de magia que cresce de s0 a s1 e some em life segundos. Sem a folha de efeitos, não aparece.
+  glint(x, y, name, col, s0, s1, life, spin = 0) {
+    if (document.hidden || !art.fx(name)) return;
+    this.parts.push({ x, y, vx: 0, vy: 0, t: 0, life, spr: name, col, s0, s1, spin: calm ? 0 : spin, rot: Math.random() * 7 });
+  }
   event({ k, x, y, ...e }) {
     if (k === 'crate') { this.grid[e.i] = 0; const j = Math.floor(e.i / COLS); if (this.ready[j]) art.mend(this.rows[j], e.i, this.theme, this.grid, this.masks, this.k); this.burst(x, y, 14, art.bookColors, 170, .6, 7); }
     if (k === 'crack') this.burst(x, y, 4, art.bookColors.slice(0, 2), 100, .35);
-    if (k === 'puff') this.burst(x, y, 5, [HOUSES[e.h].color], 90, .3);
-    if (k === 'hit') { this.flash.set(e.id, performance.now() + 90); if (!document.hidden) this.texts.push({ x, y: y - 50, s: '-' + e.n, t: 0, col: e.id === this.me ? '#ff8d80' : '#fff' }); }
-    if (k === 'shield') this.burst(x, y - 12, 12, ['#d5f3ff', '#fff'], 190, .4);
+    if (k === 'puff') { this.burst(x, y, 5, [HOUSES[e.h].color], 90, .3); this.glint(x, y - 8, 'burst', HOUSES[e.h].color, 16, 46, .28, 4); }
+    if (k === 'hit') { this.flash.set(e.id, performance.now() + 90); this.glint(x, y - 22, 'burst', '', 20, 62, .25, 5); if (!document.hidden) this.texts.push({ x, y: y - 50, s: '-' + e.n, t: 0, col: e.id === this.me ? '#ff8d80' : '#fff' }); }
+    if (k === 'shield') { this.burst(x, y - 12, 12, ['#d5f3ff', '#fff'], 190, .4); this.glint(x, y - 20, 'ring', '#d5f3ff', 40, 96, .35); }
     if (k === 'dash') this.burst(x, y, 8, ['#ffffff90'], 70, .35, 6);
-    if (k === 'boom') { this.burst(x, y, 26, BOOM[e.kind], e.r * 2.6, .5, 8); this.parts.push({ x, y, vx: 0, vy: 0, t: 0, life: .3, ring: e.r, col: BOOM[e.kind][0] }); }
-    if (k === 'grand') this.burst(x, y, 40, [HOUSES[e.h].color, '#fff'], 360, .8, 8);
+    if (k === 'boom') {
+      this.burst(x, y, 26, BOOM[e.kind], e.r * 2.6, .5, 8);
+      if (art.fx('ring')) { this.glint(x, y, 'ring', BOOM[e.kind][0], e.r * .9, e.r * 2.5, .38); this.glint(x, y, 'burst', BOOM[e.kind][1], e.r * .6, e.r * 1.7, .3, 3); }
+      else this.parts.push({ x, y, vx: 0, vy: 0, t: 0, life: .3, ring: e.r, col: BOOM[e.kind][0] });
+    }
+    if (k === 'grand') { this.burst(x, y, 40, [HOUSES[e.h].color, '#fff'], 360, .8, 8); this.glint(x, y - 10, 'aura', HOUSES[e.h].color, 60, 300, .7, 2); this.glint(x, y - 10, 'pent', HOUSES[e.h].color, 40, 190, .6, -3); }
     if (k === 'ko') this.burst(x, y, 34, ['#fff', '#d9a441', '#b9b2dc'], 240, 1, 7);
   }
 
@@ -83,6 +92,8 @@ export class Stage {
     for (const [, x, y, rad, house, k] of S.r) {
       const col = HOUSES[house].color; c.save(); c.translate(x, y); c.globalAlpha = .16 + k * .2; c.fillStyle = col; ell(c, 0, 0, rad); c.fill();
       c.globalAlpha = .9; c.strokeStyle = col; c.lineWidth = 3; ell(c, 0, 0, rad); c.stroke(); ell(c, 0, 0, rad * k); c.stroke();
+      const seal = art.fx('seal', col);
+      if (seal) { c.save(); c.rotate(calm ? 0 : -t * .8); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .55 + k * .45; const z = rad * 2.3; c.drawImage(seal, -z / 2, -z / 2, z, z); c.restore(); }
       c.rotate(t * 2); c.scale(1.6, 1.6); c.translate(-12, -12); art.piece(c, part, 'icone' + house, [0, 0, 24, 24], c => { c.fillStyle = '#fff'; c.fill(art.iconPath[house]); }); c.restore();
     }
     for (const [, x, y, rad, kind, k] of S.z) {
@@ -108,13 +119,28 @@ export class Stage {
       if (this.quick) c.drawImage(this.row(o), (l + 2) * this.k, 0, (r - l) * this.k, 66 * this.k, l, y - 62, r - l, 66);
       else art.block(c, this.theme, grid[o], o, this.masks[o], o % COLS * CELL - 2, y);
     }
-    for (const [, x, y, house, kind, a] of S.b) {
+    const cast = new Set();
+    for (const [id, x, y, house, kind, a] of S.b) {
+      cast.add(id);
+      // Um feitiço que acabou de sair do cajado ganha um brilho de lançamento. O seu aparece na hora (id -1, ver predict.js);
+      // quando o servidor confirma o mesmo feitiço logo depois, ele não brilha de novo.
+      if (!kind && !this.cast.has(id)) {
+        if (id < 0) this.ghost[house] = t;
+        if (id < 0 || !(t - (this.ghost[house] ?? -9) < .6)) this.glint(x, y - 8, 'core', HOUSES[house].color, 30, 70, .22, 6);
+      }
       if (off(x, y)) continue;
-      c.save(); c.translate(x, y - 8);
+      const col = HOUSES[house].color; c.save(); c.translate(x, y - 8);
+      if (!kind && art.fx('core')) { this.spell(id, house, a, t); c.restore(); continue; }
       if (kind === 'ciclone') { for (const pass of [0, 1]) { c.strokeStyle = pass ? '#e9eef5' : '#17102b'; c.lineWidth = pass ? 4 : 8; for (let i = 0; i < 4; i++) { ell(c, Math.sin(t * 9 + i) * 4, 12 - i * 11, 7 + i * 6, 4 + i); c.stroke(); } } }
-      else { c.rotate(a); art.bolt(c, kind, house, part); }
+      else {
+        c.rotate(a);
+        const g = kind === 'caco' && art.fx('glow', col);
+        if (g) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = .9; c.drawImage(g, -24, -24, 48, 48); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+        art.bolt(c, kind, house, part);
+      }
       c.restore();
     }
+    this.cast = cast;
     if (S.e?.type === 'ponteiro') {
       c.save(); c.translate(W / 2, H / 2 - 12);
       if (S.e.on) { c.rotate(S.e.a); c.fillStyle = '#17102b55'; c.fillRect(0, 6, 620, 14); c.beginPath(); c.moveTo(0, -13); c.lineTo(560, -8); c.lineTo(560, -20); c.lineTo(622, 0); c.lineTo(560, 20); c.lineTo(560, 8); c.lineTo(0, 13); c.closePath(); c.fillStyle = '#d9a441'; c.fill(); c.strokeStyle = '#17102b'; c.lineWidth = 3; c.stroke(); }
@@ -125,6 +151,24 @@ export class Stage {
       c.save(); c.beginPath(); c.rect(0, -80, W, H + 80); c.ellipse(W / 2, H / 2, W / 2 * S.safe + .1, H / 2 * S.safe + .1, 0, 0, Math.PI * 2, true); c.fillStyle = '#140a29d0'; c.fill('evenodd');
       c.strokeStyle = '#ff6a5e'; c.lineWidth = 5; c.setLineDash([20, 12]); c.lineDashOffset = t * 30; ell(c, W / 2, H / 2, W / 2 * S.safe, H / 2 * S.safe); c.stroke(); c.restore();
     }
+  }
+
+  // Feitiço comum com a arte de magia: rastro de faíscas, halo na cor da casa, estrela branca girando no centro
+  // e um redemoinho em volta. Uma sombra escura por baixo mantém o feitiço visível nos pisos claros.
+  // O contexto já chega no centro do feitiço.
+  spell(id, house, a, t) {
+    const { c } = this, col = HOUSES[house].color, spin = calm ? 0 : t * 9 + id, glow = art.fx('glow', col);
+    c.globalAlpha = .45; c.drawImage(art.fx('glow', '#17102b'), -24, -24, 48, 48);
+    c.rotate(a); c.globalCompositeOperation = 'lighter';
+    // cauda de cometa: o halo esticado para trás
+    c.globalAlpha = .55; c.drawImage(glow, -62, -11, 70, 22);
+    const spark = art.fx('spark', col);
+    // Em aparelho lento (lite), o rastro fica mais curto e o redemoinho sai.
+    for (let i = 1, n = this.lite ? 2 : 4; i <= n; i++) { const z = 36 - i * 5, wob = calm ? 0 : Math.sin(t * 22 + i * 1.9 + id) * 5; c.globalAlpha = .95 - i * .17; c.drawImage(spark, -i * 13 - z / 2, wob - z / 2, z, z); }
+    c.globalAlpha = .9; c.drawImage(glow, -25, -25, 50, 50);
+    if (!this.lite) { c.globalAlpha = .7; c.save(); c.rotate(spin * .7); c.drawImage(art.fx('twirl', col), -23, -23, 46, 46); c.restore(); }
+    c.globalAlpha = 1; c.rotate(spin * .35); c.drawImage(art.fx('core', col), -29, -29, 58, 58); c.drawImage(art.fx('core'), -17, -17, 34, 34);
+    c.globalCompositeOperation = 'source-over';
   }
 
   // Linha de mira no chão: guide = { a: direção, k: força de 0 a 1 }. Ela tem a largura que acerta um mago
@@ -182,7 +226,8 @@ export class Stage {
     if (parts.length > 700) parts.splice(0, parts.length - 700);
     for (const p of parts) {
       const k = 1 - p.t / p.life; c.globalAlpha = k;
-      if (p.ring) { c.strokeStyle = p.col; c.lineWidth = 14 * k; ell(c, p.x, p.y, p.ring * (1.05 - k * .5)); c.stroke(); }
+      if (p.spr) { const z = p.s1 + (p.s0 - p.s1) * k; c.save(); c.translate(p.x, p.y); c.rotate(p.rot + p.spin * p.t); c.globalCompositeOperation = 'lighter'; c.drawImage(art.fx(p.spr, p.col), -z / 2, -z / 2, z, z); c.restore(); }
+      else if (p.ring) { c.strokeStyle = p.col; c.lineWidth = 14 * k; ell(c, p.x, p.y, p.ring * (1.05 - k * .5)); c.stroke(); }
       else { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .94; p.vy *= .94; c.fillStyle = p.col; const z = p.size * k; c.fillRect(p.x - z / 2, p.y - z / 2, z, z); }
     }
     c.globalAlpha = 1; this.texts = this.texts.filter(x => (x.t += dt) < .8);

@@ -98,7 +98,8 @@ O jogo não tem senha: qualquer pessoa na mesma rede pode entrar. Use em redes e
 | `public/predict.js` | Mostra seu comando na hora, sem esperar a rede |
 | `public/walk.js` | O andar do mago, a mesma conta no servidor e no navegador |
 | `public/stage.js` | Desenho da partida |
-| `public/art.js` | Magos, familiares, pisos e paredes |
+| `public/art.js` | Magos, familiares, pisos e paredes; pinta os efeitos de magia com a cor de cada casa |
+| `public/magia.png` | Folha de efeitos de magia (feitiço, impacto, runa, grande feitiço) |
 | `public/audio.js` | Trilha e efeitos sonoros |
 | `public/tutorial.js` | Cenas do "Como jogar" |
 | `Dockerfile` e `compose.yaml` | Montam e ligam o container |
@@ -107,4 +108,4 @@ As regras rodam no servidor. O navegador envia os comandos, adianta o próprio m
 
 ## Créditos
 
-História, desenhos, trilha e sons são originais e feitos por código, sem arquivos de imagem ou de áudio de terceiros. As fontes são Grenze Gotisch e Alegreya Sans, com licença SIL Open Font License 1.1.
+História, desenhos, trilha e sons são originais e feitos por código. A única arte de terceiros é a folha de efeitos de magia (`public/magia.png`), feita com sprites do Particle Pack de Kenney, de domínio público (CC0). As fontes são Grenze Gotisch e Alegreya Sans, com licença SIL Open Font License 1.1. Origem e licença de cada arquivo estão em [CREDITS.md](CREDITS.md).

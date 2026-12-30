@@ -19,6 +19,7 @@ const FILES = {
   '/public/walk.js': ['public/walk.js', 'text/javascript'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json'],
   '/icone-192.png': ['public/icone-192.png', 'image/png'], '/icone-512.png': ['public/icone-512.png', 'image/png'],
+  '/magia.png': ['public/magia.png', 'image/png'],
   '/titulo.woff2': [font('grenze-gotisch', 'grenze-gotisch-latin-600-normal.woff2'), 'font/woff2'],
   '/texto.woff2': [font('alegreya-sans', 'alegreya-sans-latin-500-normal.woff2'), 'font/woff2'],
   '/texto-forte.woff2': [font('alegreya-sans', 'alegreya-sans-latin-700-normal.woff2'), 'font/woff2'],

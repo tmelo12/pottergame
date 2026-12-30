@@ -271,6 +271,7 @@ for (const [k, v] of Object.entries({ ...PETS, ...ITEMS })) { const li = el('li'
 fetch('/endereco').then(r => r.text()).catch(() => location.origin).then(url => { for (const e of document.querySelectorAll('.address')) e.textContent = url; });
 
 label();
+art.fxReady.then(() => { if (paused) wake(); });
 const seen = new IntersectionObserver(list => { for (const e of list) views.find(v => v.cv === e.target).on = e.isIntersecting; wake(); }, { root: $('#lobby'), rootMargin: '60px 0px' });
 const sized = new ResizeObserver(list => {
   for (const e of list) { const v = views.find(x => x.cv === e.target), w = e.contentRect.width; v.w = w; v.dpr = Math.min(2, devicePixelRatio || 1); v.cv.width = Math.round(w * v.dpr); v.cv.height = Math.round(w * v.dpr * VH / VW); }

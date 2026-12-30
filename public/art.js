@@ -1,4 +1,5 @@
-// Toda a arte do jogo é desenhada aqui, por código. Nenhuma imagem externa é usada.
+// Toda a arte do jogo é desenhada aqui, por código. A única imagem externa é a folha de efeitos de magia (magia.png),
+// feita com sprites do Particle Pack de Kenney, de domínio público (CC0). Origem e licença em CREDITS.md.
 import { W, H, CELL, COLS, HOUSES, THEMES } from './shared.js';
 const INK = '#17102b', BRASS = '#d9a441';
 export const iconPath = Object.fromEntries(Object.entries(HOUSES).map(([k, h]) => [k, new Path2D(h.icon)]));
@@ -329,4 +330,29 @@ export function floor(theme, k = 2, [x, y, w, h] = [0, 0, W, H]) {
     INLAY[theme](c, T, rnd);
     c.globalAlpha = .7; c.fillStyle = T.inlay; oval(c, 0, 0, 14); c.fill();
   }, k);
+}
+
+// ---------- efeitos de magia ----------
+// Os sprites da folha são brancos. Cada um ganha a cor da casa uma única vez e fica guardado num canvas pequeno,
+// então desenhar um feitiço custa só algumas cópias de imagem por quadro, mesmo no celular.
+const FX = { core: [0, 0, 64], glow: [64, 0, 64], spark: [128, 0, 64], twirl: [192, 0, 64], burst: [256, 0, 64], ring: [320, 0, 64],
+  seal: [0, 64, 128], aura: [128, 64, 128], pent: [256, 64, 128] };
+let sheet = null;
+// Avisa quando a folha chega, para as imagens paradas do tutorial se redesenharem com ela.
+export const fxReady = new Promise(ok => { if (typeof Image === 'undefined') return; const im = new Image(); im.onload = () => { sheet = im; ok(); }; im.src = '/magia.png'; });
+const tinted = new Map();
+// Devolve o sprite name pintado com color (sem cor, fica branco), ou null enquanto a folha ainda não chegou.
+// Quem chama desenha a versão antiga, feita por código, nesse meio tempo.
+export function fx(name, color = '') {
+  if (!sheet) return null;
+  const key = name + color;
+  let e = tinted.get(key);
+  if (!e) {
+    const [x, y, s] = FX[name];
+    e = document.createElement('canvas'); e.width = e.height = s; const c = e.getContext('2d');
+    c.drawImage(sheet, x, y, s, s, 0, 0, s, s);
+    if (color) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = color; c.fillRect(0, 0, s, s); }
+    tinted.set(key, e);
+  }
+  return e;
 }

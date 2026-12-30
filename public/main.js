@@ -542,7 +542,7 @@ function adapt(raw) {
   // Um engasgo isolado não conta: precisam ser vários quadros lentos seguidos.
   if (pace.late > 3 && pace.slow > pace.all * .7) {
     const each = pace.all / pace.n; if (sharp > 1) sharp = each < .05 ? sharp - .5 : 1; else if (each > .04) sharp = .75;
-    hall.sparks = Math.min(hall.sparks, sharp > 1 ? .7 : .4);
+    hall.sparks = Math.min(hall.sparks, sharp > 1 ? .7 : .4); hall.lite = sharp <= 1;   // rastro curto nos feitiços (ver stage.js)
   }
   pace.all = pace.slow = pace.n = pace.late = 0;
 }

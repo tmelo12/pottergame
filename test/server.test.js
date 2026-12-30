@@ -28,7 +28,7 @@ test('servidor: 6 conexões jogam, a 7ª é recusada, reconexão funciona e arqu
   const { token, id } = cs[2].log[0]; cs[2].close(); await new Promise(r => setTimeout(r, 60));
   const back = await open(token); assert.equal(back.log[0].id, id);
   for (const p of ['/server.js', '/../package.json', '/%2e%2e/server.js', '/package.json', '/README.md', '/.git/config', '/public/main.js', '/test/server.test.js', '/node_modules/ws/package.json']) assert.equal((await fetch('http://' + base + p)).status, 404);
-  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/walk.js', '/predict.js', '/camera.js', '/game.js', '/map.js', '/public/shared.js', '/public/walk.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/qr.svg']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
+  for (const p of ['/', '/main.js', '/art.js', '/stage.js', '/tutorial.js', '/audio.js', '/style.css', '/shared.js', '/walk.js', '/predict.js', '/camera.js', '/game.js', '/map.js', '/public/shared.js', '/public/walk.js', '/endereco', '/titulo.woff2', '/texto.woff2', '/texto-forte.woff2', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/magia.png', '/qr.svg']) assert.equal((await fetch('http://' + base + p)).status, 200, p);
   assert.match(await (await fetch(`http://${base}/endereco`)).text(), new RegExp(`^http://[\\w.]+:${server.address().port}$`));
 });
 
